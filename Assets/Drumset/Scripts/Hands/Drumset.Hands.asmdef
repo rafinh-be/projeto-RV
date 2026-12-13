@@ -1,0 +1,25 @@
+{
+    "name": "Drumset.Hands",
+    "rootNamespace": "Drumset",
+    "references": [
+        "Drumset.Runtime",
+        "Unity.XR.Hands"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "DRUMSET_XR_HANDS"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.xr.hands",
+            "expression": "1.0.0",
+            "define": "DRUMSET_XR_HANDS"
+        }
+    ],
+    "noEngineReferences": false
+}
