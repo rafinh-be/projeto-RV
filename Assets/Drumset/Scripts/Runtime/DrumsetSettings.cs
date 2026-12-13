@@ -19,6 +19,7 @@ namespace Drumset
         [SerializeField] private bool trailsEnabled = true;
         [SerializeField] private bool metronomeRunning;
         [SerializeField] private bool demoPlaying;
+        [SerializeField, Min(0)] private int demoSong;
 
         public float MasterVolume
         {
@@ -68,6 +69,24 @@ namespace Drumset
             set { if (SetBool(ref demoPlaying, value)) Changed?.Invoke(); }
         }
 
+        /// <summary>
+        /// The selected demo song, clamped to the list. Choosing a different song also sets the metronome
+        /// tempo to that song's default; the player can change the tempo afterwards.
+        /// </summary>
+        public int DemoSong
+        {
+            get => DemoPatterns.ClampSongIndex(demoSong, DemoPatterns.Songs.Length);
+            set
+            {
+                int clamped = DemoPatterns.ClampSongIndex(value, DemoPatterns.Songs.Length);
+                if (clamped == DemoSong) return;
+
+                demoSong = clamped;
+                MetronomeBpm = DemoPatterns.Songs[clamped].DefaultBpm;
+                Changed?.Invoke();
+            }
+        }
+
         private void Awake()
         {
             ApplyMasterVolume();
@@ -75,6 +94,8 @@ namespace Drumset
 
         private void OnValidate()
         {
+            demoSong = DemoPatterns.ClampSongIndex(demoSong, DemoPatterns.Songs.Length);
+
             // Inspector edits during Play mode should behave like a setter call.
             if (!Application.isPlaying) return;
             ApplyMasterVolume();

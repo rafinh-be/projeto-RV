@@ -19,9 +19,13 @@ namespace Drumset
         [SerializeField] private Transform leftShoulder;
         [SerializeField] private Transform rightShoulder;
         [SerializeField] private float tipDistance = 0.2f; // from a stick's centre to its tip, along +Z
+        [SerializeField] private float gripOffset = 0.1f;  // from a stick's centre back to where the hand holds it
+        [SerializeField] private float handLift = 0.03f;   // how far the hand rises while the wrist cocks
         [SerializeField] private Metronome metronome;
         [SerializeField] private DrumsetSettings settings;
 
+        private DemoSong _song;
+        private int _songIndex = -1;
         private DemoEvent[] _events;
         private DemoEvent[] _leftEvents;
         private DemoEvent[] _rightEvents;
@@ -51,9 +55,7 @@ namespace Drumset
         {
             if (settings == null) settings = FindFirstObjectByType<DrumsetSettings>();
 
-            _events = DemoPatterns.RockBeat;
-            _leftEvents = DemoPatterns.ForHand(_events, HandSide.Left);
-            _rightEvents = DemoPatterns.ForHand(_events, HandSide.Right);
+            LoadSong(settings != null ? settings.DemoSong : 0);
 
             // Where each drum is struck, taken once while the drums are at rest. The live bounds would
             // move with the hit pulse and the cymbal tilt and make the ghost sticks strike in the air.
@@ -62,13 +64,25 @@ namespace Drumset
             {
                 if (pads[i] == null) continue;
 
-                var renderer = pads[i].GetComponent<Renderer>();
-                if (renderer == null) continue;
-
-                Bounds bounds = renderer.bounds;
+                // The collider's bounds: cymbal renderers may be hidden in favour of a detailed mesh.
+                Bounds bounds;
+                var collider = pads[i].GetComponentInChildren<Collider>(); // the Surface child, or none for the kick
+                if (collider != null)
+                {
+                    bounds = collider.bounds;
+                }
+                else
+                {
+                    var renderer = pads[i].GetComponent<Renderer>();
+                    if (renderer == null) continue;
+                    bounds = renderer.bounds;
+                }
                 float top = bounds.max.y + SurfaceOffset;
+
+                // Cymbals are struck on the bow, between the bell and the edge, on the player's side.
+                float bowOffset = HitZones.IsCymbal((DrumPiece)i) ? bounds.extents.z * 0.6f : 0f;
                 if (i == (int)DrumPiece.HiHat) top -= HiHatClosedDrop; // the demo plays a closed hat
-                _strikePoints[i] = new Vector3(bounds.center.x, top, bounds.center.z);
+                _strikePoints[i] = new Vector3(bounds.center.x, top, bounds.center.z - bowOffset);
             }
 
             SetGhostsVisible(false);
@@ -95,21 +109,42 @@ namespace Drumset
                 return;
             }
 
+            // Choosing another song while playing starts it from bar one.
+            if (settings.DemoSong != _songIndex)
+            {
+                LoadSong(settings.DemoSong);
+                metronome.Restart();
+                _previousBeat = metronome.BeatPhase;
+            }
+
             double beat = metronome.BeatPhase;
             if (beat < _previousBeat) _previousBeat = beat; // the metronome was restarted
 
-            int count = PatternScheduler.Due(_events, DemoPatterns.RockBeatLength, _previousBeat, beat, _due);
+            int count = PatternScheduler.Due(_events, _song.LengthBeats, _previousBeat, beat, _due);
             for (int i = 0; i < count; i++)
             {
                 DemoEvent e = _events[_due[i]];
                 DrumPad pad = PadFor(e.Piece);
-                if (pad != null) pad.Hit(e.Strength);
+                if (pad == null) continue;
+
+                // Each hi-hat strike sets the pedal first: an open one rings, the next closed one chokes it.
+                if (e.Piece == DrumPiece.HiHat) pad.SetHiHatPedal(!e.HiHatOpen);
+                pad.Hit(e.Strength, e.Zone);
             }
             _previousBeat = beat;
 
             double secondsPerBeat = 60.0 / BpmMath.Clamp(settings.MetronomeBpm);
-            MoveStick(leftStick, leftShoulder, _leftEvents, beat, secondsPerBeat);
-            MoveStick(rightStick, rightShoulder, _rightEvents, beat, secondsPerBeat);
+            MoveStick(leftStick, leftShoulder, _leftEvents, HandSide.Left, beat, secondsPerBeat);
+            MoveStick(rightStick, rightShoulder, _rightEvents, HandSide.Right, beat, secondsPerBeat);
+        }
+
+        private void LoadSong(int index)
+        {
+            _songIndex = DemoPatterns.ClampSongIndex(index, DemoPatterns.Songs.Length);
+            _song = DemoPatterns.Songs[_songIndex];
+            _events = _song.Events;
+            _leftEvents = DemoPatterns.ForHand(_events, HandSide.Left);
+            _rightEvents = DemoPatterns.ForHand(_events, HandSide.Right);
         }
 
         private void StartDemo()
@@ -120,6 +155,7 @@ namespace Drumset
                 return;
             }
 
+            LoadSong(settings.DemoSong);
             _playing = true;
             _stoppedByMetronome = false;
             _metronomeWasRunning = settings.MetronomeRunning;
@@ -158,15 +194,17 @@ namespace Drumset
         }
 
         /// <summary>
-        /// Puts the stick's tip on an arc between the pad it last struck and the pad it strikes next, so the
-        /// tip touches each pad exactly on its beat. The stick points from the shoulder to the tip.
+        /// Moves the held end of the ghost stick (the hand) between the two strikes and turns the stick
+        /// about it: the wrist cocks the tip up after a strike, then whips it down so it is fastest at the
+        /// next one. Cock and roll are exactly zero at both strikes, so the tip lands on the pad on the beat.
         /// </summary>
-        private void MoveStick(Transform stick, Transform shoulder, DemoEvent[] handEvents, double beat, double secondsPerBeat)
+        private void MoveStick(
+            Transform stick, Transform shoulder, DemoEvent[] handEvents, HandSide hand, double beat, double secondsPerBeat)
         {
             if (stick == null || shoulder == null || handEvents.Length == 0) return;
 
             PatternScheduler.Neighbors(
-                handEvents, DemoPatterns.RockBeatLength, beat,
+                handEvents, _song.LengthBeats, beat,
                 out int previousIndex, out double previousBeat, out int nextIndex, out double nextBeat);
             if (previousIndex < 0 || nextIndex < 0) return;
 
@@ -174,16 +212,36 @@ namespace Drumset
             float u = span > 1e-6 ? (float)((beat - previousBeat) / span) : 0f;
             float intervalSeconds = (float)(span * secondsPerBeat);
 
-            Vector3 from = StrikePoint(handEvents[previousIndex].Piece);
-            Vector3 to = StrikePoint(handEvents[nextIndex].Piece);
-            Vector3 tip = Vector3.Lerp(from, to, SwingMotion.Ease(u))
-                          + Vector3.up * SwingMotion.ArcHeight(u, SwingMotion.MaxHeightFor(intervalSeconds));
+            Vector3 strikePrevious = StrikePoint(handEvents[previousIndex].Piece);
+            Vector3 strikeNext = StrikePoint(handEvents[nextIndex].Piece);
 
-            Vector3 direction = tip - shoulder.position;
-            if (direction.sqrMagnitude < 1e-6f) return;
-            direction.Normalize();
+            Vector3 aimPrevious = strikePrevious - shoulder.position;
+            Vector3 aimNext = strikeNext - shoulder.position;
+            if (aimPrevious.sqrMagnitude < 1e-6f || aimNext.sqrMagnitude < 1e-6f) return;
 
-            stick.SetPositionAndRotation(tip - direction * tipDistance, Quaternion.LookRotation(direction, Vector3.up));
+            Vector3 directionPrevious = aimPrevious.normalized;
+            Vector3 directionNext = aimNext.normalized;
+
+            // Where the hand is when each strike lands: the stick runs from the hand to the strike point.
+            float gripToTip = tipDistance + gripOffset;
+            Vector3 handPrevious = strikePrevious - directionPrevious * gripToTip;
+            Vector3 handNext = strikeNext - directionNext * gripToTip;
+
+            float eased = SwingMotion.Ease(u);
+            float wrist = SwingMotion.Wrist(u);
+
+            Vector3 handPosition = Vector3.Lerp(handPrevious, handNext, eased) + Vector3.up * (handLift * wrist);
+            Vector3 direction = Vector3.Slerp(directionPrevious, directionNext, eased);
+
+            // Cock the stick up about the hand. A positive rotation about "right" pitches a forward-pointing
+            // vector down, so the cock angle is applied negated.
+            Vector3 right = Vector3.Cross(Vector3.up, direction);
+            right = right.sqrMagnitude > 1e-6f ? right.normalized : Vector3.right;
+            direction = Quaternion.AngleAxis(-SwingMotion.CockAngle(intervalSeconds) * wrist, right) * direction;
+
+            Quaternion rotation = Quaternion.LookRotation(direction, Vector3.up)
+                                  * Quaternion.Euler(0f, 0f, SwingMotion.Roll(u, hand));
+            stick.SetPositionAndRotation(handPosition + direction * gripOffset, rotation);
         }
 
         private Vector3 StrikePoint(DrumPiece piece)

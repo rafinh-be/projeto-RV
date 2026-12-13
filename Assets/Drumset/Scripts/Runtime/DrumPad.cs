@@ -14,6 +14,9 @@ namespace Drumset
         /// <summary>Raised on every hit (strength 0..1). Used by the debug overlay.</summary>
         public static event Action<DrumPad, float> AnyHit;
 
+        /// <summary>Raised on every hit of this pad, with the volume (0..1). The kick pedal visual listens.</summary>
+        public event Action<float> Struck;
+
         /// <summary>Hi-hat only: raised when the pedal really changes. The argument is true when closed.</summary>
         public event Action<bool> HiHatPedalChanged;
 
@@ -40,9 +43,13 @@ namespace Drumset
         private DrumsetSettings _settings;
         private AudioSource _chickSource;
         private Collider _collider;
+        [SerializeField] private Transform surface; // child holding the solid collider; kept at a constant world size
         private ChokeHold _chokeHold;
 
         public DrumPiece Piece => piece;
+
+        /// <summary>Drums only sound when struck from above.</summary>
+        public bool RequiresDownStrike => true;
 
         private int _id;
 
@@ -54,6 +61,27 @@ namespace Drumset
                 if (_id == 0) _id = HittableIds.Next();
                 return _id;
             }
+        }
+
+        /// <summary>Sets the child that holds the solid collider. Used by the editor scene builder.</summary>
+        public void SetSurface(Transform newSurface)
+        {
+            surface = newSurface;
+        }
+
+        /// <summary>
+        /// Sets the pad's scale and cancels it on the surface child, so the solid collider keeps its world
+        /// size while the pad pulses (a collider that grows would push a resting stick away).
+        /// </summary>
+        private void SetScale(Vector3 scale)
+        {
+            transform.localScale = scale;
+            if (surface == null) return;
+
+            surface.localScale = new Vector3(
+                scale.x != 0f ? _baseScale.x / scale.x : 1f,
+                scale.y != 0f ? _baseScale.y / scale.y : 1f,
+                scale.z != 0f ? _baseScale.z / scale.z : 1f);
         }
 
         /// <summary>Sets the piece and sound bank. Used by the editor scene builder.</summary>
@@ -129,7 +157,7 @@ namespace Drumset
             hold = null;
             if (!CanChoke) return false;
 
-            if (_collider == null) _collider = GetComponent<Collider>();
+            if (_collider == null) _collider = surface != null ? surface.GetComponent<Collider>() : GetComponent<Collider>();
             if (_collider == null) return false;
 
             Vector3 closest = _collider.ClosestPoint(handPosition);
@@ -186,24 +214,45 @@ namespace Drumset
             _chickSource.Play();
         }
 
-        /// <summary>Plays the pad's sound at the given strength (clamped to 0..1).</summary>
+        /// <summary>The zone of the most recent hit (Normal before any hit).</summary>
+        public HitZone LastZone { get; private set; } = HitZone.Normal;
+
+        /// <summary>Plays the pad's sound at the given strength (clamped to 0..1), as a plain hit.</summary>
         public void Hit(float strength)
         {
+            Hit(strength, HitZone.Normal);
+        }
+
+        /// <summary>A tip struck the pad at a world position: the position decides the zone.</summary>
+        public void Hit(float strength, Vector3 worldPoint)
+        {
+            Vector3 local = transform.InverseTransformPoint(worldPoint);
+            Hit(strength, HitZones.Classify(piece, HitZones.RadialFraction(local)));
+        }
+
+        /// <summary>Plays the pad's sound for a hit in the given zone.</summary>
+        public void Hit(float strength, HitZone zone)
+        {
+            LastZone = zone;
             float volume = Mathf.Clamp01(strength);
             bool open = _hiHat != null && !_hiHat.IsClosed;
 
             if (bank != null)
             {
-                AudioClip clip = bank.Get(piece, open);
+                AudioClip clip = bank.Get(piece, open, zone, out bool zoneSpecific);
                 if (clip != null)
                 {
                     int index = _next;
                     _next = (_next + 1) % _sources.Length;
 
+                    // A clip made for this zone plays as it is; a stand-in clip gets a small change.
+                    float sourceVolume = zoneSpecific ? volume : Mathf.Clamp01(volume * HitZones.VolumeScale(zone));
+                    float pitchScale = zoneSpecific ? 1f : HitZones.PitchScale(zone);
+
                     AudioSource source = _sources[index];
                     source.clip = clip;
-                    source.volume = volume;
-                    source.pitch = 1f + UnityEngine.Random.Range(-pitchVariation, pitchVariation);
+                    source.volume = sourceVolume;
+                    source.pitch = pitchScale * (1f + UnityEngine.Random.Range(-pitchVariation, pitchVariation));
                     source.Play();
                     _playingOpenHat[index] = open;
                 }
@@ -219,6 +268,7 @@ namespace Drumset
                     UnityEngine.Random.Range(0f, 2f * Mathf.PI),
                     UnityEngine.Random.value < 0.5f ? -1f : 1f);
             }
+            Struck?.Invoke(volume);
             AnyHit?.Invoke(this, volume);
         }
 
@@ -276,18 +326,18 @@ namespace Drumset
             float elapsed = Time.time - _pulseStart;
             if (elapsed >= HitPulse.DefaultDuration)
             {
-                transform.localScale = _baseScale;
+                SetScale(_baseScale);
                 _pulsing = false;
                 return;
             }
-            transform.localScale = _baseScale * HitPulse.Scale(elapsed, _pulseAmplitude);
+            SetScale(_baseScale * HitPulse.Scale(elapsed, _pulseAmplitude));
         }
 
         private void OnDisable()
         {
             if (_settings != null) _settings.Changed -= ApplyReverb;
             GripInteractables.Unregister(this);
-            if (_pulsing) transform.localScale = _baseScale;
+            if (_pulsing) SetScale(_baseScale);
             _pulsing = false;
             if (_motion != null)
             {

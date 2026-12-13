@@ -27,7 +27,10 @@ namespace Drumset
             metronome = newMetronome;
         }
 
-        public void Hit(float strength)
+        /// <summary>The button reacts to a hit from any direction.</summary>
+        public bool RequiresDownStrike => false;
+
+        public void Hit(float strength, Vector3 worldPoint)
         {
             if (metronome == null) return;
             if (Time.unscaledTime - _lastToggle < CooldownSeconds) return;

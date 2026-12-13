@@ -22,6 +22,8 @@ namespace Drumset
         private Vector3 _tipLocal;
         private HitSource _hitSource;
         private StickRecall _recall;
+        private Vector3 _lastTip;
+        private bool _hasLastTip;
 
         private static int s_nextId;
         private int _id;
@@ -43,6 +45,15 @@ namespace Drumset
         /// <summary>Set by the grabber while a hand holds this stick.</summary>
         public bool IsHeld { get; set; }
 
+        /// <summary>How tightly the holding hand grips, 0 (loose) to 1 (full squeeze). Set by the grabber.</summary>
+        public float GripAmount { get; set; }
+
+        /// <summary>
+        /// The tip's velocity over the previous physics step. It is updated at the start of each step, so
+        /// during a collision callback it is the velocity from before the impact.
+        /// </summary>
+        public Vector3 TipVelocity { get; private set; }
+
         /// <summary>Sets the grab point and tip. Used by the editor scene builder.</summary>
         public void Configure(Transform newGrabPoint, Transform newTip)
         {
@@ -62,6 +73,9 @@ namespace Drumset
             _body.interpolation = RigidbodyInterpolation.Interpolate;
             _body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
 
+            // Unity limits a body to 7 rad/s by default, which would clip a wrist rebound.
+            _body.maxAngularVelocity = 50f;
+
             // A thin rod has a tiny inertia about its own axis, which makes joint drives jitter.
             // Give it an explicit, slightly fatter tensor (rod along local Z, about 0.4 m and 0.05 kg).
             _body.inertiaTensor = new Vector3(6.7e-4f, 6.7e-4f, 1e-4f);
@@ -78,6 +92,11 @@ namespace Drumset
 
         private void FixedUpdate()
         {
+            Vector3 tipNow = TipPosition();
+            TipVelocity = _hasLastTip && Time.fixedDeltaTime > 0f ? (tipNow - _lastTip) / Time.fixedDeltaTime : Vector3.zero;
+            _lastTip = tipNow;
+            _hasLastTip = true;
+
             if (StickBounds.IsLost(_body.position, _homePosition, maxDistanceFromHome))
             {
                 ReturnHome();
@@ -98,6 +117,7 @@ namespace Drumset
             _body.position = _homePosition;
             _body.rotation = _homeRotation;
             transform.SetPositionAndRotation(_homePosition, _homeRotation);
+            _hasLastTip = false;
             if (_hitSource != null) _hitSource.ResetTracking();
         }
     }

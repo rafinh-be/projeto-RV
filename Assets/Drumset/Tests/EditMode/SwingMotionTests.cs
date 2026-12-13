@@ -17,21 +17,46 @@ namespace Drumset.Tests
         }
 
         [Test]
-        public void ArcHeight_IsZeroAtTheStrikesAndPeaksInTheMiddle()
+        public void Wrist_IsZeroAtBothStrikesAndOneAtThePeak()
         {
-            Assert.AreEqual(0f, SwingMotion.ArcHeight(0f, 0.2f), 1e-6f);
-            Assert.AreEqual(0f, SwingMotion.ArcHeight(1f, 0.2f), 1e-5f);
-            Assert.AreEqual(0.2f, SwingMotion.ArcHeight(0.5f, 0.2f), 1e-6f);
-            Assert.AreEqual(0f, SwingMotion.ArcHeight(float.NaN, 0.2f), 1e-6f);
+            Assert.AreEqual(0f, SwingMotion.Wrist(0f), 1e-6f);
+            Assert.AreEqual(1f, SwingMotion.Wrist(0.35f), 1e-6f);
+            Assert.AreEqual(0f, SwingMotion.Wrist(1f), 1e-6f);
+            Assert.AreEqual(0f, SwingMotion.Wrist(float.NaN), 1e-6f);
         }
 
         [Test]
-        public void MaxHeightFor_ClampsAtBothEnds()
+        public void Wrist_KnownValues()
         {
-            Assert.AreEqual(0.04f, SwingMotion.MaxHeightFor(0f), 1e-6f);
-            Assert.AreEqual(0.16f, SwingMotion.MaxHeightFor(1f), 1e-6f);
-            Assert.AreEqual(0.25f, SwingMotion.MaxHeightFor(10f), 1e-6f);
-            Assert.AreEqual(0.04f, SwingMotion.MaxHeightFor(-5f), 1e-6f);
+            Assert.AreEqual(0.7071f, SwingMotion.Wrist(0.175f), 1e-3f);
+            Assert.AreEqual(0.7824f, SwingMotion.Wrist(0.675f), 1e-3f);
+        }
+
+        [Test]
+        public void Wrist_DropsFasterTowardTheStrike()
+        {
+            float early = SwingMotion.Wrist(0.8f) - SwingMotion.Wrist(0.9f);
+            float late = SwingMotion.Wrist(0.9f) - SwingMotion.Wrist(1.0f);
+            Assert.Greater(late, early);
+        }
+
+        [Test]
+        public void CockAngle_GrowsWithTheGapAndClamps()
+        {
+            Assert.AreEqual(20f, SwingMotion.CockAngle(0f), 1e-4f);
+            Assert.AreEqual(40f, SwingMotion.CockAngle(0.25f), 1e-4f);
+            Assert.AreEqual(60f, SwingMotion.CockAngle(0.5f), 1e-4f);
+            Assert.AreEqual(75f, SwingMotion.CockAngle(1f), 1e-4f);
+            Assert.AreEqual(20f, SwingMotion.CockAngle(-1f), 1e-4f);
+            Assert.AreEqual(20f, SwingMotion.CockAngle(float.NaN), 1e-4f);
+        }
+
+        [Test]
+        public void Roll_FollowsTheWristAndFlipsForTheLeftHand()
+        {
+            Assert.AreEqual(10f, SwingMotion.Roll(0.35f, HandSide.Right), 1e-4f);
+            Assert.AreEqual(-10f, SwingMotion.Roll(0.35f, HandSide.Left), 1e-4f);
+            Assert.AreEqual(0f, SwingMotion.Roll(0f, HandSide.Right), 1e-4f);
         }
     }
 

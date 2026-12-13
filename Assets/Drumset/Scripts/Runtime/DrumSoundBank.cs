@@ -18,6 +18,12 @@ namespace Drumset
             public AudioClip[] clips;
             [Tooltip("Hi-hat only: sounds used while the pedal is up (open).")]
             public AudioClip[] openClips;
+            [Tooltip("Optional: sounds for a hit near the middle (the cymbal bell). Empty uses Clips with a small pitch change.")]
+            public AudioClip[] centreClips;
+            [Tooltip("Optional: sounds for a hit near the edge. Empty uses Clips with a small pitch and volume change.")]
+            public AudioClip[] edgeClips;
+            [Tooltip("Optional: sounds for a hit on the hoop (rim shot). Empty uses Clips.")]
+            public AudioClip[] rimClips;
         }
 
         [SerializeField] private Entry[] entries = Array.Empty<Entry>();
@@ -35,8 +41,14 @@ namespace Drumset
             // Build the fallback sounds now so the first hit of each piece does not stall the frame.
             foreach (DrumPiece piece in Enum.GetValues(typeof(DrumPiece)))
             {
-                Generated(piece, false);
-                if (piece == DrumPiece.HiHat) Generated(piece, true);
+                foreach (HitZone zone in Enum.GetValues(typeof(HitZone)))
+                {
+                    if (piece == DrumPiece.Kick && zone != HitZone.Normal) continue;
+                    if (zone == HitZone.Rim && HitZones.IsCymbal(piece)) continue;
+
+                    Generated(piece, false, zone);
+                    if (piece == DrumPiece.HiHat) Generated(piece, true, zone);
+                }
             }
             GetChick();
             GetClick(false);
@@ -71,28 +83,71 @@ namespace Drumset
             return clip;
         }
 
-        /// <summary>Returns a clip for the piece. hiHatOpen only matters for the hi-hat.</summary>
-        public AudioClip Get(DrumPiece piece, bool hiHatOpen)
+        /// <summary>
+        /// Returns a clip for the piece struck in a zone. hiHatOpen only matters for the hi-hat.
+        /// zoneSpecific is false when an assigned clip for the Normal zone stands in for another zone,
+        /// so the caller can change its pitch and volume a little.
+        /// </summary>
+        public AudioClip Get(DrumPiece piece, bool hiHatOpen, HitZone zone, out bool zoneSpecific)
         {
             bool open = piece == DrumPiece.HiHat && hiHatOpen;
+            if (piece == DrumPiece.Kick) zone = HitZone.Normal;
+            else if (zone == HitZone.Rim && HitZones.IsCymbal(piece)) zone = HitZone.Edge;
 
             foreach (Entry entry in entries)
             {
                 if (entry == null || entry.piece != piece) continue;
-                AudioClip assigned = Pick(open ? entry.openClips : entry.clips);
-                if (assigned != null) return assigned;
+
+                if (open)
+                {
+                    AudioClip openClip = Pick(entry.openClips);
+                    if (openClip != null)
+                    {
+                        zoneSpecific = zone == HitZone.Normal;
+                        return openClip;
+                    }
+                    continue;
+                }
+
+                AudioClip zoneClip = Pick(ZoneClips(entry, zone));
+                if (zoneClip != null)
+                {
+                    zoneSpecific = true;
+                    return zoneClip;
+                }
+
+                AudioClip assigned = Pick(entry.clips);
+                if (assigned != null)
+                {
+                    zoneSpecific = zone == HitZone.Normal;
+                    return assigned;
+                }
             }
-            return Generated(piece, open);
+
+            zoneSpecific = true;
+            return Generated(piece, open, zone);
         }
 
-        private AudioClip Generated(DrumPiece piece, bool open)
+        private static AudioClip[] ZoneClips(Entry entry, HitZone zone)
         {
-            int key = (int)piece * 2 + (open ? 1 : 0);
+            switch (zone)
+            {
+                case HitZone.Centre: return entry.centreClips;
+                case HitZone.Edge: return entry.edgeClips;
+                case HitZone.Rim: return entry.rimClips;
+                default: return null;
+            }
+        }
+
+        private AudioClip Generated(DrumPiece piece, bool open, HitZone zone)
+        {
+            int key = ((int)piece * 2 + (open ? 1 : 0)) * 4 + (int)zone;
             if (_generated.TryGetValue(key, out AudioClip cached) && cached != null) return cached;
 
             int rate = AudioSettings.outputSampleRate;
-            float[] samples = ProceduralDrums.Generate(piece, open, rate);
-            AudioClip clip = AudioClip.Create("generated_" + piece + (open ? "_open" : ""), samples.Length, 1, rate, false);
+            float[] samples = ProceduralDrums.Generate(piece, open, zone, rate);
+            AudioClip clip = AudioClip.Create(
+                "generated_" + piece + (open ? "_open" : "") + "_" + zone, samples.Length, 1, rate, false);
             clip.SetData(samples, 0);
             _generated[key] = clip;
             return clip;

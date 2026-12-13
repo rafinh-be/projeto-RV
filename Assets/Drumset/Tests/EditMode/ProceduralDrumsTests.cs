@@ -100,6 +100,44 @@ namespace Drumset.Tests
         }
 
         [Test]
+        public void EveryPieceAndZone_IsAudibleBoundedAndEndsInSilence()
+        {
+            foreach (DrumPiece piece in Enum.GetValues(typeof(DrumPiece)))
+            {
+                foreach (HitZone zone in Enum.GetValues(typeof(HitZone)))
+                {
+                    foreach (bool open in new[] { false, true })
+                    {
+                        float[] data = ProceduralDrums.Generate(piece, open, zone, SampleRate);
+                        AssertAudibleBoundedAndSilentAtEnd(data, piece + " " + zone + " open=" + open);
+                        CollectionAssert.AreEqual(data, ProceduralDrums.Generate(piece, open, zone, SampleRate));
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void ThreeArgumentGenerate_IsTheNormalZone()
+        {
+            foreach (DrumPiece piece in Enum.GetValues(typeof(DrumPiece)))
+            {
+                CollectionAssert.AreEqual(
+                    ProceduralDrums.Generate(piece, false, SampleRate),
+                    ProceduralDrums.Generate(piece, false, HitZone.Normal, SampleRate));
+            }
+        }
+
+        [Test]
+        public void SnareRim_IsShorterThanNormal_AndCentreDiffersFromNormal()
+        {
+            float[] normal = ProceduralDrums.Generate(DrumPiece.Snare, false, HitZone.Normal, SampleRate);
+            float[] rim = ProceduralDrums.Generate(DrumPiece.Snare, false, HitZone.Rim, SampleRate);
+            float[] centre = ProceduralDrums.Generate(DrumPiece.Snare, false, HitZone.Centre, SampleRate);
+            Assert.Less(rim.Length, normal.Length);
+            CollectionAssert.AreNotEqual(centre, normal);
+        }
+
+        [Test]
         public void NonPositiveSampleRate_FallsBackToDefault()
         {
             float[] data = ProceduralDrums.Generate(DrumPiece.Kick, false, 0);

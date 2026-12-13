@@ -20,12 +20,15 @@ namespace Drumset
         [SerializeField] private Toggle metronome;
         [SerializeField] private Toggle demo;
         [SerializeField] private Text bpmLabel;
+        [SerializeField] private Button songPrevious;
+        [SerializeField] private Button songNext;
+        [SerializeField] private Text songLabel;
 
         /// <summary>Sets every control. Used by the editor scene builder.</summary>
         public void Configure(
             DrumsetSettings newSettings, Slider newMaster, Slider newReverb, Slider newMetronomeVolume,
             Slider newBpm, Slider newSensitivity, Toggle newTrails, Toggle newMetronome, Toggle newDemo,
-            Text newBpmLabel)
+            Text newBpmLabel, Button newSongPrevious, Button newSongNext, Text newSongLabel)
         {
             settings = newSettings;
             master = newMaster;
@@ -37,6 +40,9 @@ namespace Drumset
             metronome = newMetronome;
             demo = newDemo;
             bpmLabel = newBpmLabel;
+            songPrevious = newSongPrevious;
+            songNext = newSongNext;
+            songLabel = newSongLabel;
         }
 
         private void Awake()
@@ -56,6 +62,8 @@ namespace Drumset
             if (trails != null) trails.onValueChanged.AddListener(OnTrails);
             if (metronome != null) metronome.onValueChanged.AddListener(OnMetronome);
             if (demo != null) demo.onValueChanged.AddListener(OnDemo);
+            if (songPrevious != null) songPrevious.onClick.AddListener(OnSongPrevious);
+            if (songNext != null) songNext.onClick.AddListener(OnSongNext);
 
             settings.Changed += Refresh;
             Refresh();
@@ -71,6 +79,8 @@ namespace Drumset
             if (trails != null) trails.onValueChanged.RemoveListener(OnTrails);
             if (metronome != null) metronome.onValueChanged.RemoveListener(OnMetronome);
             if (demo != null) demo.onValueChanged.RemoveListener(OnDemo);
+            if (songPrevious != null) songPrevious.onClick.RemoveListener(OnSongPrevious);
+            if (songNext != null) songNext.onClick.RemoveListener(OnSongNext);
 
             if (settings != null) settings.Changed -= Refresh;
         }
@@ -88,6 +98,11 @@ namespace Drumset
             if (trails != null) trails.SetIsOnWithoutNotify(settings.TrailsEnabled);
             if (metronome != null) metronome.SetIsOnWithoutNotify(settings.MetronomeRunning);
             if (demo != null) demo.SetIsOnWithoutNotify(settings.DemoPlaying);
+            if (songLabel != null && settings.DemoSong != _shownSong)
+            {
+                _shownSong = settings.DemoSong;
+                songLabel.text = DemoPatterns.Songs[_shownSong].Name;
+            }
             if (bpmLabel != null)
             {
                 // Dragging the weight changes the tempo every physics step: only rebuild the text when it differs.
@@ -101,6 +116,7 @@ namespace Drumset
         }
 
         private int _shownBpm = -1;
+        private int _shownSong = -1;
 
         private void OnMaster(float value) { settings.MasterVolume = value; }
         private void OnReverb(float value) { settings.ReverbAmount = value; }
@@ -110,5 +126,16 @@ namespace Drumset
         private void OnTrails(bool value) { settings.TrailsEnabled = value; }
         private void OnMetronome(bool value) { settings.MetronomeRunning = value; }
         private void OnDemo(bool value) { settings.DemoPlaying = value; }
+
+        private void OnSongPrevious()
+        {
+            int count = DemoPatterns.Songs.Length;
+            settings.DemoSong = (settings.DemoSong + count - 1) % count;
+        }
+
+        private void OnSongNext()
+        {
+            settings.DemoSong = (settings.DemoSong + 1) % DemoPatterns.Songs.Length;
+        }
     }
 }

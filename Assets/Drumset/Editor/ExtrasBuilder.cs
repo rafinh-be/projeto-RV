@@ -89,6 +89,81 @@ namespace Drumset.EditorTools
             kit.gameObject.AddComponent<HiHatPedalVisual>().Configure(hiHat, pivot, hiHat.transform);
         }
 
+        // ---------------------------------------------------------------- kick pedal, throne and rug
+
+        public static void AddKickPedal(Transform kit, DrumPad kick)
+        {
+            Material metal = DrumsetSceneBuilder.MaterialFor("Metal", Metal);
+            Material dark = DrumsetSceneBuilder.MaterialFor("DarkWood", DarkWood);
+
+            // On the player's side of the kick (its batter head faces the player, at z about 0.55).
+            var root = new GameObject("Kick Pedal");
+            root.transform.SetParent(kit, false);
+            root.transform.localPosition = new Vector3(0.1f, 0f, 0f);
+
+            Prim(PrimitiveType.Cube, "Base", root.transform, new Vector3(0f, 0.01f, 0.25f), new Vector3(0.12f, 0.02f, 0.4f), metal, false);
+
+            // The board pivots at its heel; its toe dips when the kick is struck.
+            var boardPivot = new GameObject("Board Pivot").transform;
+            boardPivot.SetParent(root.transform, false);
+            boardPivot.localPosition = new Vector3(0f, 0.03f, 0.08f);
+            Prim(PrimitiveType.Cube, "Board", boardPivot, new Vector3(0f, 0f, 0.14f), new Vector3(0.1f, 0.015f, 0.28f), dark, false);
+
+            // The beater arm hinges just short of the head, leaning back at rest. At the end of its
+            // downstroke the ball touches the head's centre.
+            Prim(PrimitiveType.Cube, "Beater Post", root.transform, new Vector3(0f, 0.025f, 0.47f), new Vector3(0.05f, 0.05f, 0.05f), metal, false);
+            var beaterPivot = new GameObject("Beater Pivot").transform;
+            beaterPivot.SetParent(root.transform, false);
+            beaterPivot.localPosition = new Vector3(0f, 0.05f, 0.47f);
+            beaterPivot.localRotation = Quaternion.Euler(-22f, 0f, 0f);
+            Prim(PrimitiveType.Cylinder, "Beater Arm", beaterPivot, new Vector3(0f, 0.125f, 0f), new Vector3(0.012f, 0.125f, 0.012f), metal, false);
+            Prim(PrimitiveType.Sphere, "Beater Ball", beaterPivot, new Vector3(0f, 0.26f, 0f), new Vector3(0.04f, 0.04f, 0.04f), dark, false);
+
+            // Two angled spurs on the front of the kick.
+            foreach (float side in new[] { -1f, 1f })
+            {
+                GameObject spur = Prim(
+                    PrimitiveType.Cylinder, "Kick Spur", kit, new Vector3(side * 0.22f, 0.1f, 0.93f),
+                    new Vector3(0.015f, 0.12f, 0.015f), metal, false);
+                spur.transform.localRotation = Quaternion.Euler(0f, 0f, -side * 20f);
+            }
+
+            kit.gameObject.AddComponent<KickPedalVisual>().Configure(kick, beaterPivot, boardPivot);
+        }
+
+        /// <summary>A round stool behind the stick table. It has no collider: the simulated player may stand in it.</summary>
+        public static void AddThrone(Transform kit)
+        {
+            Material black = DrumsetSceneBuilder.MaterialFor("Black", new Color(0.08f, 0.08f, 0.09f));
+            Material metal = DrumsetSceneBuilder.MaterialFor("Metal", Metal);
+
+            var root = new GameObject("Throne").transform;
+            root.SetParent(kit, false);
+            root.localPosition = new Vector3(0f, 0f, -0.3f);
+
+            Prim(PrimitiveType.Cylinder, "Seat", root, new Vector3(0f, 0.46f, 0f), new Vector3(0.36f, 0.03f, 0.36f), black, false);
+            Prim(PrimitiveType.Cylinder, "Post", root, new Vector3(0f, 0.22f, 0f), new Vector3(0.05f, 0.2f, 0.05f), metal, false);
+
+            // Three legs from the foot of the post out to the floor.
+            Vector3 top = new Vector3(0f, 0.06f, 0f);
+            Vector3 foot = new Vector3(0.25f, 0f, 0f);
+            Vector3 direction = foot - top;
+            for (int i = 0; i < 3; i++)
+            {
+                Quaternion around = Quaternion.AngleAxis(120f * i, Vector3.up);
+                GameObject leg = Prim(
+                    PrimitiveType.Cylinder, "Leg", root, around * ((top + foot) * 0.5f),
+                    new Vector3(0.03f, direction.magnitude * 0.5f, 0.03f), metal, false);
+                leg.transform.localRotation = around * Quaternion.FromToRotation(Vector3.up, direction);
+            }
+        }
+
+        public static void AddRug(Transform kit)
+        {
+            Material rug = DrumsetSceneBuilder.MaterialFor("Rug", new Color(0.35f, 0.08f, 0.1f));
+            Prim(PrimitiveType.Cylinder, "Rug", kit, new Vector3(0f, 0.004f, 0.45f), new Vector3(2.4f, 0.003f, 2f), rug, false);
+        }
+
         // ---------------------------------------------------------------- metronome
 
         public static Metronome AddMetronome(Transform kit, DrumSoundBank bank, DrumsetSettings settings, int padLayer)
@@ -211,7 +286,7 @@ namespace Drumset.EditorTools
             Prim(PrimitiveType.Cylinder, "Console Foot", console, new Vector3(0f, 0.01f, 0.03f), new Vector3(0.3f, 0.01f, 0.3f), metal, true);
 
             const float panelWidth = 560f;
-            const float panelHeight = 760f;
+            const float panelHeight = 820f;
             RectTransform canvasRect = CreateWorldCanvas(
                 console, "Settings Panel", new Vector3(0f, 1.05f, 0f), Quaternion.Euler(10f, 0f, 0f),
                 new Vector2(panelWidth, panelHeight), 0.001f, true);
@@ -239,10 +314,19 @@ namespace Drumset.EditorTools
 
             Toggle metronome = AddToggleRow(canvasRect, resources, "Metronome", y); y += 56f;
             Toggle trails = AddToggleRow(canvasRect, resources, "Stick trails", y); y += 56f;
-            Toggle demo = AddToggleRow(canvasRect, resources, "Auto-play demo", y);
+            Toggle demo = AddToggleRow(canvasRect, resources, "Auto-play demo", y); y += 60f;
+
+            CreateText(canvasRect, "Song Heading", "Demo song", 28, Color.white, TextAnchor.MiddleLeft,
+                new Vector2(30f, -y), new Vector2(500f, 34f));
+            y += 40f;
+            Button songPrevious = AddButton(canvasRect, resources, "Previous Song", "<", 30f, y, 80f, 56f);
+            Text songLabel = CreateText(canvasRect, "Song Name", "Rock", 32, Color.white, TextAnchor.MiddleCenter,
+                new Vector2(120f, -y), new Vector2(320f, 56f));
+            Button songNext = AddButton(canvasRect, resources, "Next Song", ">", 450f, y, 80f, 56f);
 
             canvasRect.gameObject.AddComponent<SettingsPanel>().Configure(
-                settings, master, reverb, metronomeVolume, bpm, sensitivity, trails, metronome, demo, bpmLabel);
+                settings, master, reverb, metronomeVolume, bpm, sensitivity, trails, metronome, demo, bpmLabel,
+                songPrevious, songNext, songLabel);
         }
 
         /// <summary>Makes sure the scene has an EventSystem that uses the XR UI input module.</summary>
@@ -311,6 +395,31 @@ namespace Drumset.EditorTools
             slider.minValue = min;
             slider.maxValue = max;
             return slider;
+        }
+
+        private static Button AddButton(
+            RectTransform canvas, DefaultControls.Resources resources, string name, string label,
+            float x, float y, float width, float height)
+        {
+            GameObject go = DefaultControls.CreateButton(resources);
+            go.name = name;
+            go.transform.SetParent(canvas, false);
+
+            var rect = (RectTransform)go.transform;
+            rect.anchorMin = new Vector2(0f, 1f);
+            rect.anchorMax = new Vector2(0f, 1f);
+            rect.pivot = new Vector2(0f, 1f);
+            rect.anchoredPosition = new Vector2(x, -y);
+            rect.sizeDelta = new Vector2(width, height);
+
+            Text text = go.GetComponentInChildren<Text>();
+            if (text != null)
+            {
+                text.text = label;
+                text.fontSize = 36;
+                text.color = Color.black;
+            }
+            return go.GetComponent<Button>();
         }
 
         private static Toggle AddToggleRow(RectTransform canvas, DefaultControls.Resources resources, string label, float y)

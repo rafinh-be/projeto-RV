@@ -46,6 +46,14 @@ namespace Drumset
         [SerializeField] private float summonRange = 1.5f;
         [SerializeField] private LayerMask stickMask = ~0;
 
+        [Header("Hold (starting values, tune in play mode)")]
+        [Tooltip("How hard the hand pulls a held stick toward it. All three axes use the same values, so the joint's " +
+                 "axis directions do not matter. A stiff spring (not a lock) lets a stick that a drum blocks " +
+                 "lag behind the hand and rest on the surface instead of jittering.")]
+        [SerializeField] private float linearSpring = 6000f;
+        [SerializeField] private float linearDamper = 40f;
+        [SerializeField] private float linearMaxForce = 80f;
+
         [Header("Stiffness (starting values, tune in play mode)")]
         [SerializeField] private float looseSpring = 1f;
         [SerializeField] private float fullSpring = 100f;
@@ -256,9 +264,18 @@ namespace Drumset
             joint.connectedAnchor = Vector3.zero;
             joint.enablePreprocessing = false;
 
-            joint.xMotion = ConfigurableJointMotion.Locked;
-            joint.yMotion = ConfigurableJointMotion.Locked;
-            joint.zMotion = ConfigurableJointMotion.Locked;
+            joint.xMotion = ConfigurableJointMotion.Free;
+            joint.yMotion = ConfigurableJointMotion.Free;
+            joint.zMotion = ConfigurableJointMotion.Free;
+            var linearDrive = new JointDrive
+            {
+                positionSpring = linearSpring,
+                positionDamper = linearDamper,
+                maximumForce = linearMaxForce
+            };
+            joint.xDrive = linearDrive;
+            joint.yDrive = linearDrive;
+            joint.zDrive = linearDrive;
             joint.angularXMotion = ConfigurableJointMotion.Free;
             joint.angularYMotion = ConfigurableJointMotion.Free;
             joint.angularZMotion = ConfigurableJointMotion.Free;
@@ -277,6 +294,8 @@ namespace Drumset
 
         private void ApplyStiffness(float grip)
         {
+            if (_heldStick != null) _heldStick.GripAmount = GripMath.Amount(grip, EngageThreshold);
+
             JointDrive drive = _joint.slerpDrive;
             drive.positionSpring = GripMath.Scale(grip, EngageThreshold, looseSpring, fullSpring);
             drive.positionDamper = GripMath.Scale(grip, EngageThreshold, looseDamper, fullDamper);
@@ -302,6 +321,7 @@ namespace Drumset
             if (_heldStick != null)
             {
                 _heldStick.IsHeld = false;
+                _heldStick.GripAmount = 0f;
                 if (_heldStick.HitSource != null) _heldStick.HitSource.SetHand(HandSide.None);
                 Registry.Release(_heldStick.Id, (int)hand);
                 _heldStick = null;

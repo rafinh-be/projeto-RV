@@ -41,6 +41,8 @@ namespace Drumset.EditorTools
             }
         }
 
+        // Cymbals are 6 cm thick (collider and, until the cymbal meshes arrive, visual). A fast swing moves
+        // about 4 cm per physics step, so a thinner collider could be skipped.
         private static readonly Color Gold = new Color(0.85f, 0.7f, 0.2f);
         private static readonly Color Shell = new Color(0.75f, 0.1f, 0.1f);
         private static readonly Color White = new Color(0.9f, 0.9f, 0.9f);
@@ -48,12 +50,12 @@ namespace Drumset.EditorTools
         private static readonly PadSpec[] Specs =
         {
             new PadSpec(DrumPiece.Snare, new Vector3(0f, 0.72f, 0.45f), 0.35f, 0.15f, White),
-            new PadSpec(DrumPiece.HiHat, new Vector3(-0.5f, 0.95f, 0.4f), 0.35f, 0.03f, Gold),
+            new PadSpec(DrumPiece.HiHat, new Vector3(-0.5f, 0.95f, 0.4f), 0.35f, 0.06f, Gold),
             new PadSpec(DrumPiece.Tom1, new Vector3(-0.18f, 0.9f, 0.68f), 0.3f, 0.22f, Shell),
             new PadSpec(DrumPiece.Tom2, new Vector3(0.22f, 0.9f, 0.68f), 0.34f, 0.24f, Shell),
             new PadSpec(DrumPiece.FloorTom, new Vector3(0.6f, 0.62f, 0.45f), 0.45f, 0.45f, Shell),
-            new PadSpec(DrumPiece.Crash, new Vector3(-0.6f, 1.2f, 0.75f), 0.45f, 0.03f, Gold),
-            new PadSpec(DrumPiece.Ride, new Vector3(0.62f, 1.1f, 0.72f), 0.5f, 0.03f, Gold),
+            new PadSpec(DrumPiece.Crash, new Vector3(-0.6f, 1.2f, 0.75f), 0.45f, 0.06f, Gold),
+            new PadSpec(DrumPiece.Ride, new Vector3(0.62f, 1.1f, 0.72f), 0.5f, 0.06f, Gold),
             new PadSpec(DrumPiece.Kick, new Vector3(0f, 0.3f, 0.75f), 0.5f, 0.4f, Shell, true)
         };
 
@@ -120,6 +122,17 @@ namespace Drumset.EditorTools
             foreach (PadSpec spec in Specs)
             {
                 padsInOrder[(int)spec.Piece] = CreatePad(root.transform, spec, bank, padLayer);
+
+                if (HitZones.IsCymbal(spec.Piece))
+                {
+                    KitDetailBuilder.AddCymbal(padsInOrder[(int)spec.Piece], spec.Diameter, spec.Height);
+                }
+                else
+                {
+                    string label = spec.Piece == DrumPiece.Snare ? "SNARE" : "VR DRUMS";
+                    KitDetailBuilder.AddDrumDetails(
+                        padsInOrder[(int)spec.Piece], spec.Diameter, spec.Height, spec.LyingDown, label);
+                }
             }
 
             DrumsetSettings settings = ExtrasBuilder.AddSettings(root);
@@ -132,6 +145,10 @@ namespace Drumset.EditorTools
             CreateEnvironment(root.transform);
 
             ExtrasBuilder.AddHiHatPedal(root.transform, padsInOrder[(int)DrumPiece.HiHat]);
+            ExtrasBuilder.AddKickPedal(root.transform, padsInOrder[(int)DrumPiece.Kick]);
+            ExtrasBuilder.AddThrone(root.transform);
+            ExtrasBuilder.AddRug(root.transform);
+            KitDetailBuilder.AddStands(root.transform, padsInOrder);
             Metronome metronome = ExtrasBuilder.AddMetronome(root.transform, bank, settings, padLayer);
             ExtrasBuilder.AddDemo(root.transform, padsInOrder, metronome, settings);
             ExtrasBuilder.AddSettingsPanel(root.transform, settings);
@@ -184,17 +201,33 @@ namespace Drumset.EditorTools
             Object.DestroyImmediate(go.GetComponent<Collider>());
 
             // The kick is played by the pedal only, so it gets no collider and stays on the default layer.
+            GameObject surfaceObject = null;
             if (spec.Piece != DrumPiece.Kick)
             {
                 go.layer = padLayer;
-                var trigger = go.AddComponent<MeshCollider>();
-                trigger.sharedMesh = go.GetComponent<MeshFilter>().sharedMesh;
-                trigger.convex = true;
-                trigger.isTrigger = true;
+
+                // Solid, so a stick rests on the pad instead of passing through. HitSource still finds it
+                // (it queries with QueryTriggerInteraction.Collide, which includes solid colliders). The
+                // collider sits on a child that DrumPad keeps at a constant world size, so the hit pulse
+                // does not move the surface under a resting stick.
+                surfaceObject = new GameObject("Surface");
+                surfaceObject.transform.SetParent(go.transform, false);
+                surfaceObject.layer = padLayer;
+                var surface = surfaceObject.AddComponent<MeshCollider>();
+                surface.sharedMesh = go.GetComponent<MeshFilter>().sharedMesh;
+                surface.convex = true;
+                surface.isTrigger = false;
+                surface.sharedMaterial = PhysicsMaterialFor("DrumHead", 0.1f, 0.4f);
+
+                // The pad pulses in size and the cymbals tilt, so it moves: that needs a kinematic Rigidbody.
+                var body = go.AddComponent<Rigidbody>();
+                body.isKinematic = true;
+                body.useGravity = false;
             }
 
             DrumPad pad = go.AddComponent<DrumPad>();
             pad.Configure(spec.Piece, bank);
+            if (surfaceObject != null) pad.SetSurface(surfaceObject.transform);
             return pad;
         }
 
@@ -239,6 +272,7 @@ namespace Drumset.EditorTools
             visual.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             visual.transform.localScale = new Vector3(0.015f, 0.2f, 0.015f); // 0.4 m long, 1.5 cm wide
             visual.GetComponent<Renderer>().sharedMaterial = material;
+            visual.GetComponent<Collider>().sharedMaterial = PhysicsMaterialFor("Stick", 0.1f, 0.4f);
 
             var grabPoint = new GameObject("GrabPoint").transform;
             grabPoint.SetParent(root.transform, false);
@@ -258,6 +292,7 @@ namespace Drumset.EditorTools
 
             var stick = root.AddComponent<Stick>();
             stick.Configure(grabPoint, tip);
+            root.AddComponent<StickRebound>();
             ExtrasBuilder.AddTrail(root, tip);
 
             foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
@@ -389,6 +424,42 @@ namespace Drumset.EditorTools
                 "Edit > Project Settings > Tags and Layers, then run this again.",
                 "OK");
             return false;
+        }
+
+        internal static PhysicsMaterial PhysicsMaterialFor(string name, float bounciness, float friction)
+        {
+            string path = MaterialFolder + "/" + name + "Physics.asset";
+            var existing = AssetDatabase.LoadAssetAtPath<PhysicsMaterial>(path);
+            if (existing != null) return existing;
+
+            if (!AssetDatabase.IsValidFolder(MaterialFolder))
+            {
+                AssetDatabase.CreateFolder("Assets/Drumset", "Materials");
+            }
+
+            var material = new PhysicsMaterial(name)
+            {
+                bounciness = bounciness,
+                dynamicFriction = friction,
+                staticFriction = friction
+            };
+            AssetDatabase.CreateAsset(material, path);
+            return material;
+        }
+
+        /// <summary>A material with a metallic and smoothness setting (for chrome, brass and shiny heads).</summary>
+        internal static Material MaterialFor(string name, Color color, float metallic, float smoothness)
+        {
+            string path = MaterialFolder + "/" + name + ".mat";
+            var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (existing != null) return existing;
+
+            Material material = MaterialFor(name, color);
+            if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", metallic);
+            if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
+            else if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", smoothness);
+            EditorUtility.SetDirty(material);
+            return material;
         }
 
         internal static Material MaterialFor(string name, Color color)

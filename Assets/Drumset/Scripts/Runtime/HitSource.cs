@@ -21,6 +21,8 @@ namespace Drumset
         [SerializeField] private LayerMask padMask = ~0;
         [SerializeField] private HandSide hand = HandSide.None;
         [SerializeField] private float cooldown = 0.08f;
+        [Tooltip("A drum only sounds when the tip enters it moving within this many degrees of straight down.")]
+        [SerializeField, Range(10f, 90f)] private float maxDownAngle = 60f;
         [Tooltip("Sample in LateUpdate using frame time. Use for tips moved by tracking (controllers, hands). " +
                  "Leave off for physics bodies such as sticks, which are sampled each physics step.")]
         [SerializeField] private bool sampleEachFrame;
@@ -145,9 +147,12 @@ namespace Drumset
 
             if (!EntryPicker.TryPick(_insideLast, _candidateIds, _candidateDistances, _candidateCount, out int picked)) return;
             if (!_padById.TryGetValue(picked, out IHittable hitPad)) return;
+
+            // Only a downward strike plays a drum. A rejected entry must not use up the cooldown.
+            if (hitPad.RequiresDownStrike && !HitDirection.IsDownward(from, to, maxDownAngle)) return;
             if (!_gate.TryPass(picked, Time.time)) return;
 
-            hitPad.Hit(strength);
+            hitPad.Hit(strength, to);
             HapticPulse.Send(hand, strength, 0.05f);
         }
 

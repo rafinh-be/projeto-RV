@@ -26,6 +26,7 @@ namespace Drumset
         private bool _fakeGripOn;
         private float _fakeGrip = 0.6f;
         private bool _showOverlay = true;
+        private HitZone _zone = HitZone.Normal;
         private StickGrabber[] _grabbers = new StickGrabber[0];
         private DrumsetSettings _settings;
 
@@ -62,9 +63,11 @@ namespace Drumset
             {
                 if (pads[i] != null && keyboard[DrumKeys[i]].wasPressedThisFrame)
                 {
-                    pads[i].Hit(strength);
+                    pads[i].Hit(strength, _zone);
                 }
             }
+
+            if (keyboard.zKey.wasPressedThisFrame) _zone = (HitZone)(((int)_zone + 1) % 4);
 
             if (keyboard.cKey.wasPressedThisFrame)
             {
@@ -80,6 +83,10 @@ namespace Drumset
                 if (keyboard.f4Key.wasPressedThisFrame) _settings.DemoPlaying = !_settings.DemoPlaying;
                 if (keyboard.f5Key.wasPressedThisFrame) _settings.MetronomeBpm -= 5f;
                 if (keyboard.f6Key.wasPressedThisFrame) _settings.MetronomeBpm += 5f;
+
+                int songCount = DemoPatterns.Songs.Length;
+                if (keyboard.f7Key.wasPressedThisFrame) _settings.DemoSong = (_settings.DemoSong + songCount - 1) % songCount;
+                if (keyboard.f8Key.wasPressedThisFrame) _settings.DemoSong = (_settings.DemoSong + 1) % songCount;
             }
 
             if (keyboard.f1Key.wasPressedThisFrame) _showOverlay = !_showOverlay;
@@ -98,7 +105,7 @@ namespace Drumset
 
         private void OnAnyHit(DrumPad pad, float strength)
         {
-            _log.Add(pad.Piece + "  " + strength.ToString("0.00"));
+            _log.Add(pad.Piece + "  " + strength.ToString("0.00") + "  " + pad.LastZone);
             if (_log.Count > MaxLogLines) _log.RemoveAt(0);
         }
 
@@ -109,10 +116,11 @@ namespace Drumset
             string gripLine = _fakeGripOn
                 ? "Fake grip ON: " + _fakeGrip.ToString("0.00") + "  ([ ] to change, F2 off)"
                 : "Fake grip off (F2 on)";
-            GUILayout.BeginArea(new Rect(10f, 10f, 380f, 340f), GUI.skin.box);
+            GUILayout.BeginArea(new Rect(10f, 10f, 380f, 360f), GUI.skin.box);
             GUILayout.Label("Drumset debug (F1 hides)");
             GUILayout.Label(gripLine);
-            GUILayout.Label("Keys 1-8 fire pads, Right Shift = hard, K kick, H hi-hat, C choke, F3 metronome, F4 demo, F5/F6 tempo");
+            GUILayout.Label("Keys 1-8 fire pads, Right Shift = hard, K kick, H hi-hat, C choke, F3 metronome, F4 demo, F5/F6 tempo, F7/F8 song");
+            GUILayout.Label("Zone for keys 1-8 (Z to change): " + _zone);
             foreach (StickGrabber grabber in _grabbers)
             {
                 if (grabber == null) continue;
