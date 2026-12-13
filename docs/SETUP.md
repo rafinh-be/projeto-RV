@@ -32,6 +32,8 @@ Then open **Edit > Project Settings > XR Plug-in Management**:
 2. **Tools > Drumset > Build Scene (Simulator seat)**. This adds the XR Device Simulator and raises the kit and floor by 0.45 m so the seated-height kit is reachable from the simulator's standing camera. Save the scene. (Run it once per scene; it refuses to build twice.)
 3. Press Play. The XR Device Simulator controls the headset and controllers with mouse and keyboard (its on-screen help lists the keys).
 
+The simulator-seat build also adds the phone controllers (section 5d). To add them to a scene you already built, use **Tools > Drumset > Add Phone Controllers**.
+
 For a real headset use **Tools > Drumset > Build Scene** instead. It has no height offset and does **not** add the simulator, which must stay out of device builds. The builder also turns off the rig's locomotion, and a `PhysicsRate` component sets the physics step to 90 Hz to match headset tracking.
 
 ### Debug keys (Play mode)
@@ -99,6 +101,35 @@ Rebuild the scene again (delete the old `Drumset Kit`, rig and simulator first, 
 - [ ] **Looks:** hoops and lugs on the drums, an off-white textured head with the text "SNARE" or "VR DRUMS" readable from the player's seat, and brass cymbals with a bell and a drooping bow.
 
 Things that could not be checked without Unity: the spring and rebound feel, the text size and shader of the head text, how a stopped stick sits against the cymbals (they have an invisible 6 cm collider), and the stand and boom positions.
+
+## 5d. v4: two Android phones as hand controllers (optional)
+
+Use two phones as the left and right hand when you have no headset. Each phone runs a web page in Chrome that streams its AR pose (position and rotation) to Unity. Hold a phone like a drumstick. The simulator keeps the head; the phones take over the hands. Without a phone connected, nothing changes.
+
+**Setup (once per phone)**
+
+1. Install Chrome and "Google Play Services for AR" from the Play Store. Phone and PC must be on the same network, and the PC's firewall must allow Unity on private networks.
+2. In Chrome open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, set it to Enabled, add `http://<pc-ip>:8765` to the box (the address Unity shows), and relaunch Chrome. WebXR only runs on secure pages and this flag marks your PC as one.
+3. If the network blocks phone-to-PC traffic (campus Wi-Fi often does): connect the phone by USB with USB debugging on, run `adb reverse tcp:8765 tcp:8765` on the PC, and open `http://localhost:8765/?hand=left` on the phone. No flag is needed for `localhost`.
+
+**Each session**
+
+1. Build the scene with **Build Scene (Simulator seat)** (or add the phones with **Tools > Drumset > Add Phone Controllers**) and press Play. The Game view shows a box with the addresses, one line per hand.
+2. On one phone open `http://<pc-ip>:8765/?hand=left`, on the other `...?hand=right`. Allow the camera and tap **Start AR**.
+3. Hold each phone like a stick, camera pointing at the kit (not steeply up or down), tap **Set origin** and hold still for 3 seconds. The Game view box then shows "tracking" for that hand.
+4. Raise the **Grip** slider past 30 percent: the nearest free stick flies into that hand. The slider stays where you leave it. A low value lets the stick pivot and rebound, a high value locks it. **Trigger** chokes a cymbal. The right phone's **Pedal** button plays the kick, the left phone's holds the hi-hat closed.
+5. Reloading a phone's page needs a new Set origin.
+
+**Tuning:** `Position Scale` on each `PhoneHand` (under `Phone Controllers`) is how far the hand moves per metre of phone movement. Raise it (for example 1.5 to 2.5) so small arm movements at a desk reach the whole kit. `Stale Seconds` is how long a silent phone, or lost AR tracking, is bridged before the simulator takes the hand back. `Smoothing Seconds` (default 0.02) eases the phone's 60 Hz pose steps; set 0 to turn it off, raise it if the hand looks jittery. Lock the phone's screen rotation (auto-rotate off) before you start, so turning the phone like a stick does not rotate the page.
+
+- [ ] **Connect:** both phones show up in the Game view box and reach "tracking" after Set origin.
+- [ ] **Follow:** moving a phone moves the matching hand and stick; moving it 20 cm forward moves the hand about 20 cm times `Position Scale`.
+- [ ] **Origin:** after Set origin the hand is at its rest pose; returning the phone to the same spot returns the hand there.
+- [ ] **Buttons:** the Grip slider changes the stick's looseness, Trigger chokes a cymbal, the pedal buttons play the kick and hold the hi-hat.
+- [ ] **Drop-out:** switching the phone's screen off or leaving Chrome gives the hand back to the simulator within about half a second, with no stuck pedal.
+- [ ] **No phone:** with no phone connected the scene plays exactly as before.
+
+Things that could not be checked without Unity and real phones: the page's controls inside the AR view (the `dom-overlay` feature), ARCore tracking during fast wrist flicks (blur can make the hand jitter, which feeds the stick joint and the rebound), whether the right component is disabled to hand the controller over (the Console warns if none is found), delay on busy Wi-Fi, and the two phones drifting apart because each has its own AR origin. The server listens on every network interface with no login, so use it on a network you trust.
 
 ## 6. Quest build
 
