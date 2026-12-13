@@ -123,7 +123,7 @@ namespace Drumset
             anchor.MovePosition(transform.position);
             anchor.MoveRotation(transform.rotation);
 
-            float grip = GripOverride ?? _gripAction.ReadValue<float>();
+            float grip = GripOverride ?? PhoneHandInput.Grip(hand) ?? _gripAction.ReadValue<float>();
             CurrentGrip = grip;
 
             bool wasHeld = _gripState.Held;
@@ -159,7 +159,7 @@ namespace Drumset
         {
             if (_triggerAction == null) return;
 
-            bool pressed = _triggerState.Update(_triggerAction.ReadValue<float>());
+            bool pressed = _triggerState.Update(PhoneHandInput.Trigger(hand) ?? _triggerAction.ReadValue<float>());
             if (pressed && !_triggerWasHeld)
             {
                 BeginTriggerHold();

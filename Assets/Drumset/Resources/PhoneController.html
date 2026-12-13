@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Drumset phone controller</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #14161a; color: #f2f2f2;
+    font: 18px sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #overlay { position: fixed; inset: 0; display: flex; flex-direction: column;
+    justify-content: space-between; padding: 12px; box-sizing: border-box; }
+  body.ar #overlay { background: transparent; }
+  .panel { background: rgba(10, 12, 16, 0.72); border-radius: 12px; padding: 12px; }
+  #status { white-space: pre-line; line-height: 1.35; }
+  button { font: inherit; color: inherit; background: #2d3340; border: 2px solid #566; border-radius: 12px;
+    padding: 0; min-height: 76px; touch-action: none; }
+  button.down { background: #3b82f6; border-color: #9cf; }
+  #start { width: 100%; min-height: 64px; margin-top: 10px; }
+  body.ar #start { display: none; }
+  #controls { display: flex; flex-direction: column; gap: 12px; }
+  #buttons { display: flex; gap: 12px; }
+  #buttons button { flex: 1; }
+  #grip { width: 100%; height: 64px; touch-action: none; }
+  #gripRow { display: flex; align-items: center; gap: 12px; }
+  #gripValue { min-width: 3.2em; text-align: right; }
+</style>
+</head>
+<body>
+<div id="overlay">
+  <div class="panel">
+    <div id="status"></div>
+    <button id="start" type="button">Start AR</button>
+  </div>
+  <div id="controls" class="panel">
+    <div id="gripRow">
+      <span>Grip</span>
+      <input id="grip" type="range" min="0" max="100" value="0">
+      <span id="gripValue">0%</span>
+    </div>
+    <div id="buttons">
+      <button id="trigger" type="button">Trigger</button>
+      <button id="pedal" type="button">Pedal</button>
+      <button id="origin" type="button">Set origin</button>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  'use strict';
+
+  const params = new URLSearchParams(location.search);
+  const hand = params.get('hand');
+  const handValid = hand === 'left' || hand === 'right';
+  const sessionId = Math.random().toString(36).slice(2);
+
+  const $ = id => document.getElementById(id);
+  const statusEl = $('status');
+  const startBtn = $('start');
+  const gripEl = $('grip');
+  const gripValueEl = $('gripValue');
+  const overlay = $('overlay');
+
+  // Sent on every frame. cal counts presses of Set origin so a dropped frame cannot lose one.
+  const state = { grip: 0, trigger: 0, pedal: 0, cal: 0, track: 0, p: [0, 0, 0], q: [0, 0, 0, 1] };
+
+  let socket = null;
+  let xrSession = null;
+  let refSpace = null;
+  let gl = null;
+  let connectionText = 'connecting';
+  let arText = 'AR not started';
+  let countdown = null;
+  let shownStatus = '';
+
+  function render() {
+    const lines = [
+      (handValid ? hand.toUpperCase() + ' hand' : 'No hand chosen'),
+      'Unity: ' + connectionText,
+      'AR: ' + (xrSession ? (state.track ? 'tracking' : 'tracking lost, move the phone slowly') : arText),
+    ];
+    if (countdown !== null) lines.push('Setting origin in ' + countdown + ' ... hold still');
+    const text = lines.join('\n');
+    if (text !== shownStatus) {
+      shownStatus = text;
+      statusEl.textContent = text;
+    }
+  }
+
+  function connect() {
+    socket = new WebSocket('ws://' + location.host + '/ws');
+    socket.onopen = () => { connectionText = 'connected'; render(); };
+    socket.onclose = () => { connectionText = 'disconnected, reload this page'; render(); };
+    socket.onerror = () => { connectionText = 'connection error'; render(); };
+  }
+
+  function send() {
+    if (!socket || socket.readyState !== 1) return;
+    socket.send(JSON.stringify({
+      s: sessionId, hand: hand, p: state.p, q: state.q,
+      grip: state.grip, trigger: state.trigger, pedal: state.pedal, track: state.track, cal: state.cal,
+    }));
+  }
+
+  function fail(message) {
+    arText = message;
+    startBtn.disabled = false;
+    render();
+  }
+
+  function holdButton(button, key) {
+    const down = e => { e.preventDefault(); state[key] = 1; button.classList.add('down'); };
+    const up = e => { e.preventDefault(); state[key] = 0; button.classList.remove('down'); };
+    button.addEventListener('pointerdown', down);
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(name => button.addEventListener(name, up));
+  }
+
+  gripEl.addEventListener('input', () => {
+    state.grip = gripEl.value / 100;
+    gripValueEl.textContent = gripEl.value + '%';
+  });
+  holdButton($('trigger'), 'trigger');
+  holdButton($('pedal'), 'pedal');
+
+  $('origin').addEventListener('click', () => {
+    if (countdown !== null) return;
+    countdown = 3;
+    render();
+    const timer = setInterval(() => {
+      countdown -= 1;
+      if (countdown <= 0) {
+        clearInterval(timer);
+        countdown = null;
+        state.cal += 1;
+      }
+      render();
+    }, 1000);
+  });
+
+  // Touches on the controls must not count as AR "select" taps.
+  overlay.addEventListener('beforexrselect', e => e.preventDefault());
+
+  function onFrame(time, frame) {
+    xrSession.requestAnimationFrame(onFrame);
+
+    // The AR layer needs something drawn into it. Clear to transparent so the camera shows through.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, xrSession.renderState.baseLayer.framebuffer);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    const pose = frame.getViewerPose(refSpace);
+    if (pose && !pose.emulatedPosition) {
+      const t = pose.transform;
+      state.p = [t.position.x, t.position.y, t.position.z];
+      state.q = [t.orientation.x, t.orientation.y, t.orientation.z, t.orientation.w];
+      state.track = 1;
+    } else {
+      state.track = 0;
+    }
+    render();
+    send();
+  }
+
+  function onEnd() {
+    xrSession = null;
+    state.track = 0;
+    document.body.classList.remove('ar');
+    arText = 'AR session ended, tap Start AR';
+    startBtn.disabled = false;
+    render();
+  }
+
+  startBtn.addEventListener('click', async () => {
+    if (!handValid) return;
+    if (!navigator.xr) {
+      fail('WebXR is not available. Use Chrome on an Android phone, and open the page by the address shown in Unity.');
+      return;
+    }
+    startBtn.disabled = true;
+    try {
+      const canvas = document.createElement('canvas');
+      gl = canvas.getContext('webgl', { xrCompatible: true });
+      xrSession = await navigator.xr.requestSession('immersive-ar', {
+        optionalFeatures: ['dom-overlay'],
+        domOverlay: { root: overlay },
+      });
+      xrSession.addEventListener('end', onEnd);
+      xrSession.updateRenderState({ baseLayer: new XRWebGLLayer(xrSession, gl) });
+      refSpace = await xrSession.requestReferenceSpace('local');
+      document.body.classList.add('ar');
+      xrSession.requestAnimationFrame(onFrame);
+    } catch (e) {
+      xrSession = null;
+      fail('Could not start AR: ' + e.message + '. Check that "Google Play Services for AR" is installed and that the Chrome flag is set (see SETUP.md).');
+    }
+  });
+
+  if (handValid) {
+    connect();
+  } else {
+    startBtn.disabled = true;
+    arText = 'Add ?hand=left or ?hand=right to the address';
+  }
+  render();
+})();
+</script>
+</body>
+</html>

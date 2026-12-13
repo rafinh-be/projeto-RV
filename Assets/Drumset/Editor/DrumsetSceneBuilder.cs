@@ -175,6 +175,9 @@ namespace Drumset.EditorTools
             bool leftOk = AddHandComponents(origin, root.transform, "Left Controller", HandSide.Left, padMask, stickMask);
             bool rightOk = AddHandComponents(origin, root.transform, "Right Controller", HandSide.Right, padMask, stickMask);
 
+            // Phone controllers are a simulator-only test aid, so a headset build never gets them.
+            if (simulatorSeat) PhoneRigBuilder.Add();
+
             EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
             Selection.activeGameObject = root;
 

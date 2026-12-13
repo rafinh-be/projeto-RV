@@ -6,6 +6,7 @@ namespace Drumset
     /// <summary>
     /// Maps buttons to the foot pedals. Kick: tap the right primary button (A) or the K key.
     /// Hi-hat: hold the left primary button (X) or the H key to close it, release to open.
+    /// A connected phone's Pedal buttons do the same: right taps the kick, left holds the hi-hat.
     /// </summary>
     public class PedalInput : MonoBehaviour
     {
@@ -15,6 +16,8 @@ namespace Drumset
 
         private InputAction _kick;
         private InputAction _hiHat;
+        private PhonePedalEdges _rightPhonePedal;
+        private PhonePedalEdges _leftPhonePedal;
 
         /// <summary>Sets the pads. Used by the editor scene builder.</summary>
         public void Configure(DrumPad newKickPad, DrumPad newHiHatPad)
@@ -57,6 +60,18 @@ namespace Drumset
                 _hiHat = null;
             }
             if (hiHatPad != null) hiHatPad.SetHiHatPedal(false);
+        }
+
+        private void Update()
+        {
+            // Phone pedal buttons: right hand taps the kick, left hand holds the hi-hat closed.
+            _rightPhonePedal.Update(PhoneHandInput.Pedal(HandSide.Right), out bool kickPressed, out _);
+            if (kickPressed && kickPad != null) kickPad.Hit(kickStrength);
+
+            _leftPhonePedal.Update(PhoneHandInput.Pedal(HandSide.Left), out bool hiHatPressed, out bool hiHatReleased);
+            if (hiHatPad == null) return;
+            if (hiHatPressed) hiHatPad.SetHiHatPedal(true);
+            else if (hiHatReleased) hiHatPad.SetHiHatPedal(false);
         }
 
         private void OnKick(InputAction.CallbackContext context)
