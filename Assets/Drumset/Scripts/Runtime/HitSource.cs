@@ -29,7 +29,8 @@ namespace Drumset
         private readonly Collider[] _overlaps = new Collider[8];
         private readonly int[] _candidateIds = new int[MaxCandidates];
         private readonly float[] _candidateDistances = new float[MaxCandidates];
-        private readonly Dictionary<int, DrumPad> _padById = new Dictionary<int, DrumPad>();
+        private readonly Dictionary<int, IHittable> _padById = new Dictionary<int, IHittable>();
+        private DrumsetSettings _settings;
         private HashSet<int> _insideLast = new HashSet<int>();
         private HashSet<int> _insideNow = new HashSet<int>();
         private int _candidateCount;
@@ -76,6 +77,7 @@ namespace Drumset
         {
             if (tip == null) tip = transform;
             _gate = new CooldownGate(cooldown);
+            _settings = FindFirstObjectByType<DrumsetSettings>();
         }
 
         private void FixedUpdate()
@@ -102,6 +104,7 @@ namespace Drumset
             }
 
             float speed = HitMath.Speed(_lastPosition, now, dt);
+            if (_settings != null) speed *= _settings.HitSensitivity;
             float strength = HitMath.Strength(speed, minSpeed, maxSpeed);
             if (strength > 0f)
             {
@@ -124,7 +127,7 @@ namespace Drumset
                     from, radius, delta / distance, _castHits, distance, padMask, QueryTriggerInteraction.Collide);
                 for (int i = 0; i < count; i++)
                 {
-                    DrumPad pad = _castHits[i].collider.GetComponentInParent<DrumPad>();
+                    IHittable pad = _castHits[i].collider.GetComponentInParent<IHittable>();
                     if (pad == null) continue;
 
                     int id = pad.Id;
@@ -141,7 +144,7 @@ namespace Drumset
             }
 
             if (!EntryPicker.TryPick(_insideLast, _candidateIds, _candidateDistances, _candidateCount, out int picked)) return;
-            if (!_padById.TryGetValue(picked, out DrumPad hitPad)) return;
+            if (!_padById.TryGetValue(picked, out IHittable hitPad)) return;
             if (!_gate.TryPass(picked, Time.time)) return;
 
             hitPad.Hit(strength);
@@ -164,7 +167,7 @@ namespace Drumset
             int count = Physics.OverlapSphereNonAlloc(position, radius, _overlaps, padMask, QueryTriggerInteraction.Collide);
             for (int i = 0; i < count; i++)
             {
-                DrumPad pad = _overlaps[i].GetComponentInParent<DrumPad>();
+                IHittable pad = _overlaps[i].GetComponentInParent<IHittable>();
                 if (pad == null) continue;
 
                 int id = pad.Id;

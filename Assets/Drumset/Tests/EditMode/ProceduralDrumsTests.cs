@@ -46,6 +46,59 @@ namespace Drumset.Tests
             CollectionAssert.AreEqual(a, b);
         }
 
+        private static void AssertAudibleBoundedAndSilentAtEnd(float[] data, string name)
+        {
+            Assert.Greater(data.Length, 0, name + " length");
+            float peak = 0f;
+            foreach (float sample in data)
+            {
+                Assert.LessOrEqual(Mathf.Abs(sample), 1f, name + " clipping");
+                peak = Mathf.Max(peak, Mathf.Abs(sample));
+            }
+            Assert.Greater(peak, 0.05f, name + " silent");
+            Assert.Less(Mathf.Abs(data[data.Length - 1]), 0.01f, name + " tail");
+        }
+
+        private static int ZeroCrossings(float[] data)
+        {
+            int crossings = 0;
+            for (int i = 1; i < data.Length; i++)
+            {
+                if ((data[i - 1] < 0f) != (data[i] < 0f)) crossings++;
+            }
+            return crossings;
+        }
+
+        [Test]
+        public void Chick_IsAudibleBoundedAndEndsInSilence()
+        {
+            AssertAudibleBoundedAndSilentAtEnd(ProceduralDrums.GenerateChick(SampleRate), "chick");
+        }
+
+        [Test]
+        public void Clicks_AreAudibleBoundedAndEndInSilence()
+        {
+            AssertAudibleBoundedAndSilentAtEnd(ProceduralDrums.GenerateClick(false, SampleRate), "click");
+            AssertAudibleBoundedAndSilentAtEnd(ProceduralDrums.GenerateClick(true, SampleRate), "accent click");
+        }
+
+        [Test]
+        public void AccentClick_IsHigherPitchedThanPlainClick()
+        {
+            int plain = ZeroCrossings(ProceduralDrums.GenerateClick(false, SampleRate));
+            int accent = ZeroCrossings(ProceduralDrums.GenerateClick(true, SampleRate));
+            Assert.Greater(accent, plain);
+        }
+
+        [Test]
+        public void ChickAndClicks_AreDeterministic()
+        {
+            CollectionAssert.AreEqual(
+                ProceduralDrums.GenerateChick(SampleRate), ProceduralDrums.GenerateChick(SampleRate));
+            CollectionAssert.AreEqual(
+                ProceduralDrums.GenerateClick(true, SampleRate), ProceduralDrums.GenerateClick(true, SampleRate));
+        }
+
         [Test]
         public void NonPositiveSampleRate_FallsBackToDefault()
         {

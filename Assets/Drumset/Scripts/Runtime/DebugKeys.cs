@@ -26,11 +26,19 @@ namespace Drumset
         private bool _fakeGripOn;
         private float _fakeGrip = 0.6f;
         private bool _showOverlay = true;
+        private StickGrabber[] _grabbers = new StickGrabber[0];
+        private DrumsetSettings _settings;
 
         /// <summary>Sets the pads, indexed by DrumPiece. Used by the editor scene builder.</summary>
         public void Configure(DrumPad[] newPads)
         {
             pads = newPads;
+        }
+
+        private void Start()
+        {
+            _grabbers = FindObjectsByType<StickGrabber>(FindObjectsSortMode.None);
+            _settings = FindFirstObjectByType<DrumsetSettings>();
         }
 
         private void OnEnable()
@@ -56,6 +64,22 @@ namespace Drumset
                 {
                     pads[i].Hit(strength);
                 }
+            }
+
+            if (keyboard.cKey.wasPressedThisFrame)
+            {
+                foreach (DrumPad pad in pads)
+                {
+                    if (pad != null) pad.Choke();
+                }
+            }
+
+            if (_settings != null)
+            {
+                if (keyboard.f3Key.wasPressedThisFrame) _settings.MetronomeRunning = !_settings.MetronomeRunning;
+                if (keyboard.f4Key.wasPressedThisFrame) _settings.DemoPlaying = !_settings.DemoPlaying;
+                if (keyboard.f5Key.wasPressedThisFrame) _settings.MetronomeBpm -= 5f;
+                if (keyboard.f6Key.wasPressedThisFrame) _settings.MetronomeBpm += 5f;
             }
 
             if (keyboard.f1Key.wasPressedThisFrame) _showOverlay = !_showOverlay;
@@ -85,10 +109,18 @@ namespace Drumset
             string gripLine = _fakeGripOn
                 ? "Fake grip ON: " + _fakeGrip.ToString("0.00") + "  ([ ] to change, F2 off)"
                 : "Fake grip off (F2 on)";
-            GUILayout.BeginArea(new Rect(10f, 10f, 360f, 260f), GUI.skin.box);
+            GUILayout.BeginArea(new Rect(10f, 10f, 380f, 340f), GUI.skin.box);
             GUILayout.Label("Drumset debug (F1 hides)");
             GUILayout.Label(gripLine);
-            GUILayout.Label("Keys 1-8 fire pads, Right Shift = hard, K kick, H hi-hat");
+            GUILayout.Label("Keys 1-8 fire pads, Right Shift = hard, K kick, H hi-hat, C choke, F3 metronome, F4 demo, F5/F6 tempo");
+            foreach (StickGrabber grabber in _grabbers)
+            {
+                if (grabber == null) continue;
+                GUILayout.Label(
+                    grabber.Hand + " grip " + grabber.CurrentGrip.ToString("0.00") +
+                    (grabber.IsHolding ? "  HOLDING" : ""));
+            }
+            if (_grabbers.Length == 0) GUILayout.Label("No StickGrabber found in the scene");
             foreach (string line in _log)
             {
                 GUILayout.Label(line);

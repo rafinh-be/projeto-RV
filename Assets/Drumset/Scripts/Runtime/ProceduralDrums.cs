@@ -51,6 +51,73 @@ namespace Drumset
             return data;
         }
 
+        /// <summary>The short "chick" of a hi-hat pedal closing. Mono, deterministic, ends in silence.</summary>
+        public static float[] GenerateChick(int sampleRate)
+        {
+            if (sampleRate <= 0) sampleRate = DefaultSampleRate;
+
+            int count = Mathf.Max(1, Mathf.CeilToInt(0.06f * sampleRate));
+            var data = new float[count];
+            var rng = new System.Random(2000);
+            float previousNoise = 0f;
+            float phase = 0f;
+
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)sampleRate;
+                float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
+                float bright = noise - previousNoise;
+                previousNoise = noise;
+
+                phase += 2f * Mathf.PI * 1800f / sampleRate;
+                data[i] = bright * Env(t, 70f) + 0.3f * Mathf.Sin(phase) * Env(t, 110f);
+            }
+
+            NormalizeAndFade(data, sampleRate, 0.01f);
+            return data;
+        }
+
+        /// <summary>A metronome click. The accent click is higher pitched. Mono, deterministic.</summary>
+        public static float[] GenerateClick(bool accent, int sampleRate)
+        {
+            if (sampleRate <= 0) sampleRate = DefaultSampleRate;
+
+            int count = Mathf.Max(1, Mathf.CeilToInt(0.04f * sampleRate));
+            var data = new float[count];
+            float hertz = accent ? 2400f : 1600f;
+            float phase = 0f;
+
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)sampleRate;
+                phase += 2f * Mathf.PI * hertz / sampleRate;
+                data[i] = Mathf.Sin(phase) * Env(t, 100f);
+            }
+
+            NormalizeAndFade(data, sampleRate, 0.005f);
+            return data;
+        }
+
+        private static void NormalizeAndFade(float[] data, int sampleRate, float fadeSeconds)
+        {
+            float peak = 0f;
+            for (int i = 0; i < data.Length; i++)
+            {
+                float abs = Mathf.Abs(data[i]);
+                if (abs > peak) peak = abs;
+            }
+
+            float norm = peak > 1e-6f ? PeakLevel / peak : 1f;
+            int fade = Mathf.Min(data.Length, Mathf.CeilToInt(fadeSeconds * sampleRate));
+            for (int i = 0; i < data.Length; i++)
+            {
+                float gain = norm;
+                int fromEnd = data.Length - 1 - i;
+                if (fromEnd < fade) gain *= fromEnd / (float)fade;
+                data[i] *= gain;
+            }
+        }
+
         private static float DurationFor(DrumPiece piece, bool open)
         {
             switch (piece)

@@ -2,7 +2,9 @@
     "name": "Drumset.Editor",
     "rootNamespace": "Drumset",
     "references": [
-        "Drumset.Runtime"
+        "Drumset.Runtime",
+        "Unity.XR.Interaction.Toolkit",
+        "UnityEngine.UI"
     ],
     "includePlatforms": [
         "Editor"

@@ -14,7 +14,7 @@ namespace Drumset.EditorTools
     {
         private const string PadLayerName = "DrumPad";
         private const string StickLayerName = "Stick";
-        private const string MaterialFolder = "Assets/Drumset/Materials";
+        internal const string MaterialFolder = "Assets/Drumset/Materials";
 
         // The simulator camera stands at about eye height 1.65 m. The kit is sized for a seated player
         // with eyes at about 1.2 m, so the simulator build raises the whole kit (floor included) by this
@@ -88,16 +88,21 @@ namespace Drumset.EditorTools
 
             GameObject originPrefab = FindSamplePrefab("Complete XR Origin Set Up", "XR Origin (XR Rig)");
             // The simulator is only for editor testing. It must not be in a build for the headset.
-            GameObject simulatorPrefab = simulatorSeat
-                ? FindSamplePrefab("XR Device Simulator", "XR Interaction Simulator")
+            // Newer XRI versions call it "XR Interaction Simulator"; prefer it, and skip adding one if the
+            // scene (for example from a project template) already has a simulator.
+            bool sceneHasSimulator =
+                GameObject.Find("XR Interaction Simulator") != null || GameObject.Find("XR Device Simulator") != null;
+            GameObject simulatorPrefab = simulatorSeat && !sceneHasSimulator
+                ? FindSamplePrefab("XR Interaction Simulator", "XR Device Simulator")
                 : null;
-            if (originPrefab == null || (simulatorSeat && simulatorPrefab == null))
+            if (originPrefab == null || (simulatorSeat && !sceneHasSimulator && simulatorPrefab == null))
             {
                 EditorUtility.DisplayDialog(
                     "Drumset",
                     "Could not find the XR rig or simulator prefab under Assets/Samples.\n\n" +
                     "Open Window > Package Manager > XR Interaction Toolkit > Samples and import " +
-                    "'Starter Assets' and 'XR Device Simulator', then run this again.",
+                    "'Starter Assets' and the simulator sample ('XR Interaction Simulator' or 'XR Device Simulator'), " +
+                    "then run this again.",
                     "OK");
                 return;
             }
@@ -117,12 +122,19 @@ namespace Drumset.EditorTools
                 padsInOrder[(int)spec.Piece] = CreatePad(root.transform, spec, bank, padLayer);
             }
 
+            DrumsetSettings settings = ExtrasBuilder.AddSettings(root);
+
             PedalInput pedals = root.AddComponent<PedalInput>();
             pedals.Configure(padsInOrder[(int)DrumPiece.Kick], padsInOrder[(int)DrumPiece.HiHat]);
             DebugKeys debugKeys = root.AddComponent<DebugKeys>();
             debugKeys.Configure(padsInOrder);
 
             CreateEnvironment(root.transform);
+
+            ExtrasBuilder.AddHiHatPedal(root.transform, padsInOrder[(int)DrumPiece.HiHat]);
+            Metronome metronome = ExtrasBuilder.AddMetronome(root.transform, bank, settings, padLayer);
+            ExtrasBuilder.AddDemo(root.transform, padsInOrder, metronome, settings);
+            ExtrasBuilder.AddSettingsPanel(root.transform, settings);
 
             Material stickMaterial = MaterialFor("Stick", new Color(0.8f, 0.65f, 0.4f));
             // The table and sticks sit behind the snare so a stick tip never rests under a pad.
@@ -133,7 +145,7 @@ namespace Drumset.EditorTools
             Undo.RegisterCreatedObjectUndo(origin, "Build Drumset");
             origin.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
 
-            if (simulatorSeat)
+            if (simulatorSeat && !sceneHasSimulator)
             {
                 GameObject simulator = (GameObject)PrefabUtility.InstantiatePrefab(simulatorPrefab);
                 Undo.RegisterCreatedObjectUndo(simulator, "Build Drumset");
@@ -141,6 +153,7 @@ namespace Drumset.EditorTools
 
             DisableOtherMainCameras(origin);
             DisableLocomotion(origin);
+            ExtrasBuilder.EnsureXrUiInput();
 
             bool leftOk = AddHandComponents(origin, root.transform, "Left Controller", HandSide.Left, padMask, stickMask);
             bool rightOk = AddHandComponents(origin, root.transform, "Right Controller", HandSide.Right, padMask, stickMask);
@@ -245,6 +258,7 @@ namespace Drumset.EditorTools
 
             var stick = root.AddComponent<Stick>();
             stick.Configure(grabPoint, tip);
+            ExtrasBuilder.AddTrail(root, tip);
 
             foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
             {
@@ -285,7 +299,9 @@ namespace Drumset.EditorTools
         {
             foreach (CharacterController body in origin.GetComponentsInChildren<CharacterController>(true))
             {
+                Undo.RecordObject(body, "Build Drumset");
                 body.enabled = false;
+                PrefabUtility.RecordPrefabInstancePropertyModifications(body);
             }
 
             foreach (MonoBehaviour behaviour in origin.GetComponentsInChildren<MonoBehaviour>(true))
@@ -295,7 +311,9 @@ namespace Drumset.EditorTools
                 string typeName = behaviour.GetType().Name;
                 if (typeName.EndsWith("Provider") || typeName.Contains("Locomotion"))
                 {
+                    Undo.RecordObject(behaviour, "Build Drumset");
                     behaviour.enabled = false;
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(behaviour);
                 }
             }
         }
@@ -323,7 +341,7 @@ namespace Drumset.EditorTools
 
         private static GameObject FindSamplePrefab(params string[] namesInPreferenceOrder)
         {
-            string[] guids = AssetDatabase.FindAssets("t:Prefab", new[] { "Assets/Samples" });
+            string[] guids = AssetDatabase.FindAssets("t:Prefab", new[] { "Assets" });
             var byName = new Dictionary<string, string>();
             foreach (string guid in guids)
             {
@@ -373,7 +391,7 @@ namespace Drumset.EditorTools
             return false;
         }
 
-        private static Material MaterialFor(string name, Color color)
+        internal static Material MaterialFor(string name, Color color)
         {
             string path = MaterialFolder + "/" + name + ".mat";
             var existing = AssetDatabase.LoadAssetAtPath<Material>(path);

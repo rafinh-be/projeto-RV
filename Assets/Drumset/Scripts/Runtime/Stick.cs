@@ -25,9 +25,12 @@ namespace Drumset
 
         private static int s_nextId;
         private int _id;
-        
-        public int Id {
-            get {
+
+        /// <summary>Our own unique id. Unity's instance ids changed type in newer 6000.x versions.</summary>
+        public int Id
+        {
+            get
+            {
                 if (_id == 0) _id = ++s_nextId;
                 return _id;
             }
