@@ -51,6 +51,7 @@ For a real headset use **Tools > Drumset > Build Scene** instead. It has no heig
 | F4 | Start or stop the auto-play demo |
 | F5 / F6 | Lower / raise the metronome tempo by 5 BPM |
 | F7 / F8 | Previous / next demo song |
+| F9 | Start or stop a play-along session |
 | Z | Change the hit zone the number keys play (Centre, Normal, Edge, Rim) |
 
 On a headset, the kick is the **right A** button and the hi-hat pedal is the **left X** button (hold).
@@ -130,6 +131,25 @@ Use two phones as the left and right hand when you have no headset. Each phone r
 - [ ] **No phone:** with no phone connected the scene plays exactly as before.
 
 Things that could not be checked without Unity and real phones: the page's controls inside the AR view (the `dom-overlay` feature), ARCore tracking during fast wrist flicks (blur can make the hand jitter, which feeds the stick joint and the rebound), whether the right component is disabled to hand the controller over (the Console warns if none is found), delay on busy Wi-Fi, and the two phones drifting apart because each has its own AR origin. The server listens on every network interface with no login, so use it on a network you trust.
+
+## 5e. v5: labels, real samples, play-along
+
+Rebuild the scene (a fresh scene, or delete the old `Drumset Kit`, rig, simulator and `Phone Controllers` first). If the materials look wrong, delete `Assets/Drumset/Materials`, `Meshes` and `Textures` first so they are regenerated.
+
+**Real drum samples.** `Assets/Drumset/Audio/Kit/<Piece>/` holds 37 mono FLAC files from Big Rusty Drums by Karoryfer Samples (CC0, see `CREDITS.txt` there): snare (normal, edge, rim shot), closed and open hi-hat with the pedal chick, three toms, crash, ride (the bell is the centre zone) and kick, each in a soft, medium and hard version. Files are named `variant_layer_take` (for example `normal_2_1.flac`). The scene builder fills the sound bank from these. To refill an existing scene use **Tools > Drumset > Fill Sound Bank From Samples**. To use another kit, put files in the same folders and names, or edit `tools/prepare-samples.sh` and run it. A drum with no folder keeps its generated sound. Stronger hits pick a harder layer.
+
+**Play along.** Choose a song in the settings panel, switch **Play along** on (or press **F9**). There is a one-bar count-in with the metronome click, then the song plays four times through as notes. A ring closes in on each drum (and in front of the kick) as its note comes due; hit the drum when the ring reaches it. A hit within 45 ms is Perfect, 90 ms Good and 130 ms Ok. A note not hit in time is a Miss and breaks the combo. The score panel above the toms shows points, combo (the multiplier rises every 10 in a row, up to 4 times), and how early or late the last hit was. A summary with a letter grade appears at the end. The tempo is the BPM slider. Turning the metronome off or choosing another song stops the session. The demo and play-along exclude each other.
+
+**Tuning (on `Play Along`):** `Latency Ms` shifts hit times if the sound is late (raise it when you hit on the ring but score as late), `Loops`, `Count In Beats`, `Cue Lead Beats`, and the three windows.
+
+- [ ] **Labels:** the words on the drum heads are hidden by the controller and sticks when they are in front of them.
+- [ ] **Samples:** every drum sounds recorded; soft hits sound different from hard ones; snare edge and rim hits (Z key, then 1) and the ride's centre sound different; the hi-hat open and closed and the pedal chick are recorded sounds.
+- [ ] **Missing samples:** temporarily rename a drum's folder; that drum plays its generated sound and nothing errors.
+- [ ] **Play-along:** count-in, rings on the right drums at the right time (kick included), hits score with an early or late readout, misses break the combo, the summary and grade show at the end.
+- [ ] **Exclusion:** starting the demo stops a session and starting a session stops the demo; turning the metronome off stops the session.
+- [ ] **Play-along off:** the scene plays as before.
+
+Things that could not be checked without Unity: label depth and size from your seat, how the pack sounds on each drum and its loudness balance, ring placement and visibility (the kick ring is on the face toward the player), the score panel position, timing accuracy against audio delay (the beat clock moves once per frame, so a hit can be off by one frame, about 11 to 16 ms), and how the FLAC files import (they are compressed to Vorbis by Unity on import).
 
 ## 6. Quest build
 
