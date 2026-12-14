@@ -176,8 +176,12 @@ namespace Drumset
             DrumPad hat = PadFor(DrumPiece.HiHat);
             if (hat != null) hat.SetHiHatPedal(false);
 
-            // Give back the metronome the way it was, unless the user turned it off to end the demo.
-            if (settings != null && !_stoppedByMetronome) settings.MetronomeRunning = _metronomeWasRunning;
+            // Give back the metronome the way it was, unless the user turned it off to end the demo or a
+            // play-along session has just taken it over (it needs the metronome running).
+            if (settings != null && !_stoppedByMetronome && !settings.PlayAlongRunning)
+            {
+                settings.MetronomeRunning = _metronomeWasRunning;
+            }
             _stoppedByMetronome = false;
         }
 

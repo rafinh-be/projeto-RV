@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Drumset.EditorTools
 {
@@ -189,22 +190,36 @@ namespace Drumset.EditorTools
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             if (font == null) font = Font.CreateDynamicFontFromOSFont("Arial", 16);
 
-            var go = new GameObject("Head Text");
+            // A tiny world-space canvas instead of a TextMesh: the TextMesh font material ignores depth, so the
+            // word drew over controllers and sticks. World-space UI is depth tested like any other geometry.
+            var go = new GameObject("Head Text", typeof(RectTransform), typeof(Canvas));
             go.transform.SetParent(container, false);
             go.transform.localPosition = new Vector3(0f, y, 0f);
-            // Text faces -Z by default. Turn it to face out of the head, with its top pointing away from the
+            // Faces -Z by default. Turn it to face out of the head, with its top pointing away from the
             // player (for the kick, up in the world).
             go.transform.localRotation = Quaternion.Euler(90f * faceSign, 0f, 0f);
+            go.transform.localScale = Vector3.one * 0.001f; // 200 x 60 canvas units are 20 x 6 cm
 
-            var text = go.AddComponent<TextMesh>();
+            go.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+            go.GetComponent<RectTransform>().sizeDelta = new Vector2(200f, 60f);
+
+            var labelObject = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            labelObject.transform.SetParent(go.transform, false);
+            var rect = labelObject.GetComponent<RectTransform>();
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+
+            var text = labelObject.GetComponent<Text>();
             text.text = label;
             text.font = font;
-            text.fontSize = 100;
-            text.characterSize = 0.004f; // about 4 cm tall letters
-            text.anchor = TextAnchor.MiddleCenter;
-            text.alignment = TextAlignment.Center;
+            text.fontSize = 40; // about 4 cm tall letters
+            text.alignment = TextAnchor.MiddleCenter;
             text.color = new Color(0.25f, 0.25f, 0.28f);
-            go.GetComponent<MeshRenderer>().sharedMaterial = font.material;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.raycastTarget = false;
         }
 
         private static Mesh BuildHardware(float radius, float height, int lugs)

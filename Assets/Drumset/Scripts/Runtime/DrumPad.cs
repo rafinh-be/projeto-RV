@@ -239,14 +239,15 @@ namespace Drumset
 
             if (bank != null)
             {
-                AudioClip clip = bank.Get(piece, open, zone, out bool zoneSpecific);
+                AudioClip clip = bank.Get(piece, open, zone, volume, out bool zoneSpecific, out float gain);
                 if (clip != null)
                 {
                     int index = _next;
                     _next = (_next + 1) % _sources.Length;
 
-                    // A clip made for this zone plays as it is; a stand-in clip gets a small change.
-                    float sourceVolume = zoneSpecific ? volume : Mathf.Clamp01(volume * HitZones.VolumeScale(zone));
+                    // A clip made for this zone plays as it is; a stand-in clip gets a small change. The gain
+                    // follows the strength for a single clip and sits inside a strength layer for a layered kit.
+                    float sourceVolume = zoneSpecific ? gain : Mathf.Clamp01(gain * HitZones.VolumeScale(zone));
                     float pitchScale = zoneSpecific ? 1f : HitZones.PitchScale(zone);
 
                     AudioSource source = _sources[index];

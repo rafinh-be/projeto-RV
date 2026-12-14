@@ -270,6 +270,114 @@ namespace Drumset.EditorTools
             return marker;
         }
 
+        // ---------------------------------------------------------------- play-along
+
+        private const int CueRingsPerDrum = 3;
+
+        /// <summary>
+        /// Adds the play-along session: closing rings on every drum and a score panel above the toms.
+        /// The rings and the panel are hidden until a session runs.
+        /// </summary>
+        public static void AddPlayAlong(Transform kit, DrumPad[] pads, Metronome metronome, DrumsetSettings settings)
+        {
+            var root = new GameObject("Play Along").transform;
+            root.SetParent(kit, false);
+
+            var cues = new PadCue[pads.Length];
+            for (int i = 0; i < pads.Length; i++)
+            {
+                if (pads[i] != null) cues[i] = CreateCue(root, pads[i]);
+            }
+
+            PlayAlongHud hud = CreateHud(root);
+            root.gameObject.AddComponent<PlayAlong>().Configure(pads, cues, hud, metronome, settings);
+        }
+
+        private static PadCue CreateCue(Transform parent, DrumPad pad)
+        {
+            DrumPiece piece = pad.Piece;
+            Transform padTransform = pad.transform;
+            float diameter = padTransform.lossyScale.x;       // the pad is a unit cylinder scaled to its size
+            float halfHeight = padTransform.lossyScale.y;
+
+            // The face to strike: up for a standing drum, the face toward the player (-Z) for the lying kick.
+            Vector3 normal = padTransform.up;
+            if (Vector3.Dot(normal, Vector3.up) < 0.5f && normal.z > 0f) normal = -normal;
+            Vector3 centre = padTransform.position + normal * (halfHeight + 0.012f);
+
+            // The ring starts at 2.2 times this size. The kick is a big drum at floor level beside the snare, so
+            // its ring is smaller to stay clear of the floor and the snare while it closes in.
+            float outerFraction = piece == DrumPiece.Kick ? 0.22f : 0.4f;
+            Mesh mesh = KitDetailBuilder.SaveMesh(
+                MeshFactory.Ring(outerFraction * 0.85f * diameter, outerFraction * diameter, 0.004f), "CueRing_" + piece);
+            Material material = TransparentMaterialFor("Cue_" + piece, CueColor(piece));
+
+            var holder = new GameObject("Cue " + piece);
+            holder.transform.SetParent(parent, false);
+            var rings = new Transform[CueRingsPerDrum];
+            for (int i = 0; i < CueRingsPerDrum; i++)
+            {
+                var ring = new GameObject("Ring " + (i + 1), typeof(MeshFilter), typeof(MeshRenderer));
+                ring.transform.SetParent(holder.transform, false);
+                ring.transform.SetPositionAndRotation(
+                    centre + normal * (0.002f * i), Quaternion.FromToRotation(Vector3.up, normal));
+                ring.GetComponent<MeshFilter>().sharedMesh = mesh;
+
+                var renderer = ring.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = material;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                rings[i] = ring.transform;
+            }
+
+            var cue = holder.AddComponent<PadCue>();
+            cue.Configure(rings);
+            return cue;
+        }
+
+        private static Color CueColor(DrumPiece piece)
+        {
+            switch (piece)
+            {
+                case DrumPiece.Snare: return new Color(1f, 0.4f, 0.4f, 0.85f);
+                case DrumPiece.HiHat: return new Color(1f, 0.85f, 0.2f, 0.85f);
+                case DrumPiece.Tom1: return new Color(0.4f, 0.8f, 1f, 0.85f);
+                case DrumPiece.Tom2: return new Color(0.5f, 1f, 0.5f, 0.85f);
+                case DrumPiece.FloorTom: return new Color(0.9f, 0.5f, 1f, 0.85f);
+                case DrumPiece.Crash: return new Color(1f, 0.6f, 0.2f, 0.85f);
+                case DrumPiece.Ride: return new Color(0.4f, 1f, 0.9f, 0.85f);
+                default: return new Color(1f, 0.3f, 0.7f, 0.85f);
+            }
+        }
+
+        private static PlayAlongHud CreateHud(Transform parent)
+        {
+            // Above the toms, between the crash and the ride, tilted down a little toward the player.
+            RectTransform canvasRect = CreateWorldCanvas(
+                parent, "Play Along Score", new Vector3(0f, 1.35f, 0.95f), Quaternion.Euler(10f, 0f, 0f),
+                new Vector2(720f, 280f), 0.001f, false);
+
+            var background = new GameObject("Background", typeof(RectTransform), typeof(Image));
+            background.transform.SetParent(canvasRect, false);
+            var backgroundRect = (RectTransform)background.transform;
+            backgroundRect.anchorMin = Vector2.zero;
+            backgroundRect.anchorMax = Vector2.one;
+            backgroundRect.offsetMin = Vector2.zero;
+            backgroundRect.offsetMax = Vector2.zero;
+            var image = background.GetComponent<Image>();
+            image.color = new Color(0.05f, 0.05f, 0.1f, 0.8f);
+            image.raycastTarget = false;
+
+            Text text = CreateText(canvasRect, "Score", string.Empty, 40, Color.white, TextAnchor.MiddleCenter,
+                new Vector2(20f, -20f), new Vector2(680f, 240f));
+            text.raycastTarget = false;
+
+            var hud = canvasRect.gameObject.AddComponent<PlayAlongHud>();
+            hud.Configure(text);
+            canvasRect.gameObject.SetActive(false); // shown by a session
+            return hud;
+        }
+
         // ---------------------------------------------------------------- settings panel
 
         public static void AddSettingsPanel(Transform kit, DrumsetSettings settings)
@@ -286,7 +394,7 @@ namespace Drumset.EditorTools
             Prim(PrimitiveType.Cylinder, "Console Foot", console, new Vector3(0f, 0.01f, 0.03f), new Vector3(0.3f, 0.01f, 0.3f), metal, true);
 
             const float panelWidth = 560f;
-            const float panelHeight = 820f;
+            const float panelHeight = 880f;
             RectTransform canvasRect = CreateWorldCanvas(
                 console, "Settings Panel", new Vector3(0f, 1.05f, 0f), Quaternion.Euler(10f, 0f, 0f),
                 new Vector2(panelWidth, panelHeight), 0.001f, true);
@@ -314,7 +422,8 @@ namespace Drumset.EditorTools
 
             Toggle metronome = AddToggleRow(canvasRect, resources, "Metronome", y); y += 56f;
             Toggle trails = AddToggleRow(canvasRect, resources, "Stick trails", y); y += 56f;
-            Toggle demo = AddToggleRow(canvasRect, resources, "Auto-play demo", y); y += 60f;
+            Toggle demo = AddToggleRow(canvasRect, resources, "Auto-play demo", y); y += 56f;
+            Toggle playAlong = AddToggleRow(canvasRect, resources, "Play along (F9)", y); y += 60f;
 
             CreateText(canvasRect, "Song Heading", "Demo song", 28, Color.white, TextAnchor.MiddleLeft,
                 new Vector2(30f, -y), new Vector2(500f, 34f));
@@ -326,7 +435,7 @@ namespace Drumset.EditorTools
 
             canvasRect.gameObject.AddComponent<SettingsPanel>().Configure(
                 settings, master, reverb, metronomeVolume, bpm, sensitivity, trails, metronome, demo, bpmLabel,
-                songPrevious, songNext, songLabel);
+                songPrevious, songNext, songLabel, playAlong);
         }
 
         /// <summary>Makes sure the scene has an EventSystem that uses the XR UI input module.</summary>

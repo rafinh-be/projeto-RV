@@ -81,6 +81,7 @@ namespace Drumset
             {
                 if (keyboard.f3Key.wasPressedThisFrame) _settings.MetronomeRunning = !_settings.MetronomeRunning;
                 if (keyboard.f4Key.wasPressedThisFrame) _settings.DemoPlaying = !_settings.DemoPlaying;
+                if (keyboard.f9Key.wasPressedThisFrame) _settings.PlayAlongRunning = !_settings.PlayAlongRunning;
                 if (keyboard.f5Key.wasPressedThisFrame) _settings.MetronomeBpm -= 5f;
                 if (keyboard.f6Key.wasPressedThisFrame) _settings.MetronomeBpm += 5f;
 
@@ -119,7 +120,7 @@ namespace Drumset
             GUILayout.BeginArea(new Rect(10f, 10f, 380f, 360f), GUI.skin.box);
             GUILayout.Label("Drumset debug (F1 hides)");
             GUILayout.Label(gripLine);
-            GUILayout.Label("Keys 1-8 fire pads, Right Shift = hard, K kick, H hi-hat, C choke, F3 metronome, F4 demo, F5/F6 tempo, F7/F8 song");
+            GUILayout.Label("Keys 1-8 fire pads, Right Shift = hard, K kick, H hi-hat, C choke, F3 metronome, F4 demo, F5/F6 tempo, F7/F8 song, F9 play along");
             GUILayout.Label("Zone for keys 1-8 (Z to change): " + _zone);
             foreach (StickGrabber grabber in _grabbers)
             {

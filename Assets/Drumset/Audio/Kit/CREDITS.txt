@@ -1,0 +1,12 @@
+Drum samples: Big Rusty Drums by Karoryfer Samples
+Licence: CC0 1.0 Universal (public domain dedication), https://creativecommons.org/publicdomain/zero/1.0/
+Original kit: https://shop.karoryfer.com/pages/free-big-rusty-drums
+
+These files come from the free "Big Rusty - Audizer Free Drum Kit" WAV pack by Audizer
+(https://audizer.com/free-drum-kits/big-rusty/, https://audizer.com/sample-packs/big-rusty-wav.zip),
+which is also CC0. Audizer rendered one-shots in three strengths (soft, medium, hard) from the original kit.
+
+Changes made for this project (tools/prepare-samples.sh): stereo 24-bit 48 kHz WAV converted to mono
+16-bit 44.1 kHz FLAC and renamed to variant_layer_take (layer 1 soft, 2 medium, 3 hard, one take each).
+Used: Snare (normal, edge, rim shot), closed and open hi-hat (medium pedal hat as the chick), Tom 14,
+Tom 18, Floor Tom 22, Crash, Ride, Ride Bell (as the ride's centre zone) and Kick.

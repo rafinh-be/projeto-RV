@@ -19,6 +19,7 @@ namespace Drumset
         [SerializeField] private Toggle trails;
         [SerializeField] private Toggle metronome;
         [SerializeField] private Toggle demo;
+        [SerializeField] private Toggle playAlong;
         [SerializeField] private Text bpmLabel;
         [SerializeField] private Button songPrevious;
         [SerializeField] private Button songNext;
@@ -28,7 +29,7 @@ namespace Drumset
         public void Configure(
             DrumsetSettings newSettings, Slider newMaster, Slider newReverb, Slider newMetronomeVolume,
             Slider newBpm, Slider newSensitivity, Toggle newTrails, Toggle newMetronome, Toggle newDemo,
-            Text newBpmLabel, Button newSongPrevious, Button newSongNext, Text newSongLabel)
+            Text newBpmLabel, Button newSongPrevious, Button newSongNext, Text newSongLabel, Toggle newPlayAlong)
         {
             settings = newSettings;
             master = newMaster;
@@ -43,6 +44,7 @@ namespace Drumset
             songPrevious = newSongPrevious;
             songNext = newSongNext;
             songLabel = newSongLabel;
+            playAlong = newPlayAlong;
         }
 
         private void Awake()
@@ -62,6 +64,7 @@ namespace Drumset
             if (trails != null) trails.onValueChanged.AddListener(OnTrails);
             if (metronome != null) metronome.onValueChanged.AddListener(OnMetronome);
             if (demo != null) demo.onValueChanged.AddListener(OnDemo);
+            if (playAlong != null) playAlong.onValueChanged.AddListener(OnPlayAlong);
             if (songPrevious != null) songPrevious.onClick.AddListener(OnSongPrevious);
             if (songNext != null) songNext.onClick.AddListener(OnSongNext);
 
@@ -79,6 +82,7 @@ namespace Drumset
             if (trails != null) trails.onValueChanged.RemoveListener(OnTrails);
             if (metronome != null) metronome.onValueChanged.RemoveListener(OnMetronome);
             if (demo != null) demo.onValueChanged.RemoveListener(OnDemo);
+            if (playAlong != null) playAlong.onValueChanged.RemoveListener(OnPlayAlong);
             if (songPrevious != null) songPrevious.onClick.RemoveListener(OnSongPrevious);
             if (songNext != null) songNext.onClick.RemoveListener(OnSongNext);
 
@@ -98,6 +102,7 @@ namespace Drumset
             if (trails != null) trails.SetIsOnWithoutNotify(settings.TrailsEnabled);
             if (metronome != null) metronome.SetIsOnWithoutNotify(settings.MetronomeRunning);
             if (demo != null) demo.SetIsOnWithoutNotify(settings.DemoPlaying);
+            if (playAlong != null) playAlong.SetIsOnWithoutNotify(settings.PlayAlongRunning);
             if (songLabel != null && settings.DemoSong != _shownSong)
             {
                 _shownSong = settings.DemoSong;
@@ -126,6 +131,7 @@ namespace Drumset
         private void OnTrails(bool value) { settings.TrailsEnabled = value; }
         private void OnMetronome(bool value) { settings.MetronomeRunning = value; }
         private void OnDemo(bool value) { settings.DemoPlaying = value; }
+        private void OnPlayAlong(bool value) { settings.PlayAlongRunning = value; }
 
         private void OnSongPrevious()
         {

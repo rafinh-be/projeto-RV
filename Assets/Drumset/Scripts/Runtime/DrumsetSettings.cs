@@ -19,6 +19,7 @@ namespace Drumset
         [SerializeField] private bool trailsEnabled = true;
         [SerializeField] private bool metronomeRunning;
         [SerializeField] private bool demoPlaying;
+        [SerializeField] private bool playAlongRunning;
         [SerializeField, Min(0)] private int demoSong;
 
         public float MasterVolume
@@ -66,7 +67,24 @@ namespace Drumset
         public bool DemoPlaying
         {
             get => demoPlaying;
-            set { if (SetBool(ref demoPlaying, value)) Changed?.Invoke(); }
+            set
+            {
+                if (!SetBool(ref demoPlaying, value)) return;
+                if (value) playAlongRunning = false; // the demo and a play-along session exclude each other
+                Changed?.Invoke();
+            }
+        }
+
+        /// <summary>True while a play-along session runs. Starting one stops the demo, and vice versa.</summary>
+        public bool PlayAlongRunning
+        {
+            get => playAlongRunning;
+            set
+            {
+                if (!SetBool(ref playAlongRunning, value)) return;
+                if (value) demoPlaying = false;
+                Changed?.Invoke();
+            }
         }
 
         /// <summary>

@@ -118,6 +118,7 @@ namespace Drumset.EditorTools
             root.AddComponent<PhysicsRate>();
 
             DrumSoundBank bank = root.AddComponent<DrumSoundBank>();
+            DrumSampleImporter.Fill(bank); // recorded samples, if the project has any
             var padsInOrder = new DrumPad[System.Enum.GetValues(typeof(DrumPiece)).Length];
             foreach (PadSpec spec in Specs)
             {
@@ -151,6 +152,7 @@ namespace Drumset.EditorTools
             KitDetailBuilder.AddStands(root.transform, padsInOrder);
             Metronome metronome = ExtrasBuilder.AddMetronome(root.transform, bank, settings, padLayer);
             ExtrasBuilder.AddDemo(root.transform, padsInOrder, metronome, settings);
+            ExtrasBuilder.AddPlayAlong(root.transform, padsInOrder, metronome, settings);
             ExtrasBuilder.AddSettingsPanel(root.transform, settings);
 
             Material stickMaterial = MaterialFor("Stick", new Color(0.8f, 0.65f, 0.4f));
